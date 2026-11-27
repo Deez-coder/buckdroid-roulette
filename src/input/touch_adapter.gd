@@ -147,6 +147,7 @@ func _input_direct(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch and event.index == 0:
 		if event.pressed:
+			_log_match_input_state()
 			_finger_down = true
 			_press_sent = false
 			_release_pending = null
@@ -189,6 +190,7 @@ func _input_relative(event: InputEvent) -> void:
 				if _overlay_tap(_cursor):
 					return
 				# The cursor has been resting on its target, so the game already knows what is under it.
+				_log_match_input_state()
 				_press_sent = false
 				_queue.append({"frames_left": 0, "event": _button(_cursor, true)})
 				_queue.append({"frames_left": 2, "event": _button(_cursor, false)})
@@ -498,3 +500,30 @@ func _log_cursor_state(drawn: bool, scene: Node) -> void:
 		_cursor_log_state = state
 		_cursor_log_time = now
 		print("[buckdroid] trackpad cursor " + state)
+
+
+## Diagnostics (tester report, 1.0.3: in a match, taps stopped working after the player was shot and revived, while
+## our chat kept working): on a tap in a multiplayer match, logs the game's own conditions for accepting a click
+## whenever they change. MP_InteractionManager only acts on a click with the turn permission, outside free look, while
+## the game counts its cursor as visible, and its menu closed. Read only; changes nothing.
+var _match_input_state := ""
+
+func _log_match_input_state() -> void:
+	var inter := get_node_or_null(^"/root/mp_main/standalone managers/interactions/interaction intermediary")
+	if inter == null:
+		return
+	var p: Object = inter.get("intermed_properties")
+	if p == null:
+		return
+	var cur: Object = p.get("cursor")
+	var look: Object = p.get("camera_look")
+	var death: Object = p.get("death")
+	var ui: Object = inter.get("ingame_lobby_ui")
+	var state := "permission=%s turn=%s free_look=%s cursor_visible=%s menu_open=%s options=%s reviving=%s returned=%s mouse_mode=%d" % [
+			p.get("major_permission_enabled"), p.get("has_turn"),
+			look.get("looking_active") if look else "?", cur.get("cursor_visible") if cur else "?",
+			ui.get("viewing_ui") if ui else "?", cur.get("checking_options") if cur else "?",
+			p.get("is_being_revived"), death.get("user_returned_from_death") if death else "?", Input.mouse_mode]
+	if state != _match_input_state:
+		_match_input_state = state
+		print("[buckdroid] tap in match: " + state)

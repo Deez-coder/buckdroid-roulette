@@ -469,3 +469,10 @@ User decision: peer-to-peer online play by room code, local Wi-Fi play and an in
   connection" / "a player asks to connect", the freeze is still inside the WebRTC library (then look at libjuice's
   socket setup and interface listing on Android 10 / EMUI); if it says "direct connection failed", his network blocks
   direct paths and only a TURN relay could help.
+- 2026-11-27 open issue: v1 (HONOR JMS-L09, Android 15, Tap mode, hosting) could not act after being shot and revived
+  in a match (turn passed to him, nothing for 2.5 min, chat still worked, both players quit). Being revived alone does
+  not cause it (3 revives earlier that evening were fine). Our touch path is not the blocker (chat taps went through),
+  so one of the game's click conditions (MP_InteractionManager: major_permission_enabled, !camera_look.looking_active,
+  cursor.cursor_visible for hover, menu) stayed off. 1.0.5 logs "tap in match: ..." with those flags when they change;
+  the next report names the stuck one. Suspects: MP_CursorManager.SetCursor ignores cursor_visible while
+  checking_options (menu open) is true; the turn is granted before the revive finishes.

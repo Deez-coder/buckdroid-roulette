@@ -8,6 +8,9 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
 
 ## Unreleased
 
+### Diagnostics (1.0.5)
+- **Why a tap does nothing in a match** (`src/input/touch_adapter.gd`): on a tap in a multiplayer match (Tap and Trackpad modes) the log records the game's own conditions for accepting a click (turn permission, free look, the game's cursor visibility, its menu, the revive state, mouse mode), only when they change. Read only. *Why:* a tester's taps stopped working right after being shot and revived (his turn, ~2.5 min until the players quit) while our chat kept working; nothing in the logs showed which of the game's conditions blocked the clicks.
+
 ### Fixes (1.0.4): freeze when connecting online
 - **STUN servers looked up in the background** (`src/net/session.gd`): when a connection starts, the WebRTC library (libjuice) looks up the STUN server's name with a blocking lookup on the game's own thread. On a network where that lookup hangs, the game froze the moment it joined, or, when hosting, the moment someone asked to join. The game now looks the STUN servers up in the background when it hosts or joins (up to 6 s) and hands the library the addresses; if no address is found it connects without STUN and says so in the log. *Why:* the 1.0.3 logs of two testers who could not play together: both reached all four meeting servers, but the Huawei phone's log stopped exactly at the WebRTC call, as joiner and as host (the other player then got no answer).
 - **Log lines before the WebRTC calls** (`session.gd`), so if anything there ever hangs again the log shows which call.
