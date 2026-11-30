@@ -16,6 +16,11 @@ extends Node
 ## Wire format on the data channel: one byte message type, then
 ##   MSG_CTL   var_to_bytes(Dictionary) (objects never decoded): hello, welcome, deny, joined, left, data, ping, pong
 ##   MSG_GAME  8 bytes sender ID, 8 bytes target ID, then the game's packet as it gave it to sendP2PPacket
+##   MSG_CHAT  8 bytes sender ID, then the text (UTF-8)
+## Voice (voice.gd) goes over a second, unordered channel without resends ("bdv", id 2), so a late or lost voice frame
+## never holds up the game:
+##   MSG_VOICE 8 bytes sender ID, 2 bytes sequence number, then one encoded voice frame
+## Voice is only sent to a peer that said it understands it (hello/welcome "voice"), so older versions never see it.
 ## Everything from a peer is checked before use: sizes, rates, the game packet's decompressed size, member IDs.
 
 signal lobby_created(ok: bool, lobby_id: int)
@@ -23,6 +28,7 @@ signal lobby_joined(lobby_id: int, response: int)              # response: Steam
 signal member_changed(lobby_id: int, member_id: int, state: int)  # state: Steam's CHAT_MEMBER_STATE_CHANGE_* values
 signal lobby_list(lobby_ids: Array)
 signal chat_received(sender_id: int, text: String)
+signal voice_received(sender_id: int, seq: int, frame: PackedByteArray)
 
 const PROTOCOL := 1
 const DISCOVERY_PORT := 47610
@@ -39,6 +45,9 @@ const MAX_CHAT := 200
 const MSG_CTL := 1
 const MSG_GAME := 2
 const MSG_CHAT := 3
+const MSG_VOICE := 4
+const MAX_VOICE_FRAME := 512
+const MAX_VOICE_PACKETS_PER_SEC := 200    # per peer; the host receives every member's voice from that member only
 const STUN := ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"]
 const STUN_WAIT := 6.0            # longest wait for the STUN servers' addresses before connecting without them
 const OFFER_RETRY := 4.0
@@ -121,6 +130,10 @@ class Peer:
 	var window_bytes := 0
 	var started := 0.0
 	var rtt := -1.0               # round trip in ms, smoothed (heartbeat ping/pong); -1 = not measured yet
+	var vch: WebRTCDataChannel    # voice: unordered, no resends
+	var voice := false            # the other side understands voice
+	var voice_window := 0.0
+	var voice_packets := 0
 
 
 func _ready() -> void:
@@ -416,6 +429,52 @@ func send_chat(text: String) -> void:
 	chat_received.emit(my_id, text)
 
 
+# --- voice -----------------------------------------------------------------------------------------------------------
+## Sends one encoded voice frame (voice.gd) to everyone in the lobby: a member sends it to the host, the host to all.
+func send_voice(seq: int, frame: PackedByteArray) -> void:
+	if lobby_id == 0 or frame.is_empty() or frame.size() > MAX_VOICE_FRAME:
+		return
+	var msg := PackedByteArray([MSG_VOICE])
+	msg.resize(11)
+	msg.encode_s64(1, my_id)
+	msg.encode_u16(9, seq & 0xFFFF)
+	msg.append_array(frame)
+	if is_host:
+		for p in _peers.values():
+			_send_voice(p, msg)
+	elif _peers.has(0) and not _rejoining:
+		_send_voice(_peers[0], msg)
+
+
+func _send_voice(p: Peer, msg: PackedByteArray) -> void:
+	if p.open and p.voice and p.id != 0 and p.vch and p.vch.get_ready_state() == WebRTCDataChannel.STATE_OPEN:
+		p.vch.put_packet(msg)
+
+
+func _voice_rate_ok(p: Peer) -> bool:
+	var now := _now()
+	if now - p.voice_window >= 1.0:
+		p.voice_window = now
+		p.voice_packets = 0
+	p.voice_packets += 1
+	return p.voice_packets <= MAX_VOICE_PACKETS_PER_SEC
+
+
+func _receive_voice(p: Peer, raw: PackedByteArray) -> void:
+	if raw.size() < 12 or raw.size() > 11 + MAX_VOICE_FRAME or raw[0] != MSG_VOICE or p.id == 0:
+		return
+	var sender := raw.decode_s64(1)
+	if is_host:
+		if sender != p.id:
+			return                      # members can only speak for themselves
+		for q in _peers.values():
+			if q != p:
+				_send_voice(q, raw)
+	elif not _is_member(sender) or sender == my_id:
+		return
+	voice_received.emit(sender, raw.decode_u16(9), raw.slice(11))
+
+
 # --- every frame -----------------------------------------------------------------------------------------------------
 func _process(delta: float) -> void:
 	if not available:
@@ -505,6 +564,7 @@ func _new_peer(via_room := false) -> Peer:
 	var urls := _stun_urls()
 	p.pc.initialize({"iceServers": [{"urls": urls}] if via_room and not urls.is_empty() else []})
 	p.ch = p.pc.create_data_channel("bd", {"negotiated": true, "id": 1})
+	p.vch = p.pc.create_data_channel("bdv", {"negotiated": true, "id": 2, "ordered": false, "maxRetransmits": 0})
 	p.pc.session_description_created.connect(func(type: String, sdp: String) -> void:
 		p.pc.set_local_description(type, sdp)
 		_signal(p, {"t": "sdp", "type": type, "sdp": sdp}))
@@ -706,7 +766,8 @@ func _poll_peer(p: Peer) -> void:
 			print("[buckdroid] connected %s in %.1f s" % ["over the internet" if p.via_room else "on the local network",
 					_now() - p.started])
 			if not is_host:
-				_send_ctl(p, {"t": "hello", "proto": PROTOCOL, "ver": game_version, "id": my_id, "name": my_name})
+				_send_ctl(p, {"t": "hello", "proto": PROTOCOL, "ver": game_version, "id": my_id, "name": my_name,
+						"voice": 1})
 		elif _now() - p.started > (JOIN_TIMEOUT * 2 if p.via_room else JOIN_TIMEOUT):
 			if not (p.via_room and p.room_sid == "" and not is_host):
 				print("[buckdroid] direct connection failed (%s, connection state %d, gathering state %d)" % [
@@ -744,6 +805,11 @@ func _poll_peer(p: Peer) -> void:
 		_receive(p, raw)
 		if not _peers.has(p.key):
 			return
+	if p.vch:
+		while p.vch.get_available_packet_count() > 0:
+			var vraw := p.vch.get_packet()
+			if p.voice and _voice_rate_ok(p):
+				_receive_voice(p, vraw)
 	var now := _now()
 	var cs := p.pc.get_connection_state()
 	var why := ""
@@ -848,8 +914,9 @@ func _on_ctl(p: Peer, m: Dictionary) -> void:
 			var rid := int(m.get("id", 0))
 			p.id = rid
 			p.name = member_name(rid)
+			p.voice = int(m.get("voice", 0)) == 1
 			_send_ctl(p, {"t": "welcome", "lobby": lobby_id, "owner": my_id, "members": members, "data": lobby_data,
-					"limit": member_limit, "rejoin": true})
+					"limit": member_limit, "rejoin": true, "voice": 1})
 			for msg in _held[rid].queue:
 				_send(p, msg)
 			print("[buckdroid] member reconnected after %.1f s (%d held messages)" % [_now() - _held[rid].since, _held[rid].queue.size()])
@@ -873,9 +940,10 @@ func _on_ctl(p: Peer, m: Dictionary) -> void:
 				return
 			p.id = id
 			p.name = _clean_name(str(m.get("name", "")))
+			p.voice = int(m.get("voice", 0)) == 1
 			members.append({"id": id, "name": p.name})
 			_send_ctl(p, {"t": "welcome", "lobby": lobby_id, "owner": my_id, "members": members, "data": lobby_data,
-					"limit": member_limit})
+					"limit": member_limit, "voice": 1})
 			for q in _peers.values():
 				if q != p and q.open and q.id != 0:
 					_send_ctl(q, {"t": "joined", "id": id, "name": p.name})
@@ -884,6 +952,7 @@ func _on_ctl(p: Peer, m: Dictionary) -> void:
 	# member side
 	match t:
 		"welcome":
+			p.voice = int(m.get("voice", 0)) == 1
 			if _rejoining:
 				_finish_rejoin(p, m)
 				return

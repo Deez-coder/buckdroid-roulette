@@ -476,3 +476,10 @@ User decision: peer-to-peer online play by room code, local Wi-Fi play and an in
   cursor.cursor_visible for hover, menu) stayed off. 1.0.5 logs "tap in match: ..." with those flags when they change;
   the next report names the stuck one. Suspects: MP_CursorManager.SetCursor ignores cursor_visible while
   checking_options (menu open) is true; the turn is granted before the revive finishes.
+- 2026-11-30 1.0.6 (versionCode 7, committed, not pushed): voice chat (src/net/voice.gd, details in docs/MULTIPLAYER.md
+  "Voice chat"). Mic button with the friend's icon (white outline added at load), tap-to-switch (default, loudness
+  gate) or hold-to-talk, speaking icon on match name tags and in the lobby list, launcher settings (voice, voice_mode,
+  voice_volume), engine patch 46-0020 (RECORD_AUDIO + OpenSL voice-communication preset). Verified on PC with two
+  copies over the internet room and a test tone: 50 frames/s, no late frames, ping unchanged, playback catches up
+  after the match-load hitch (queue 1-3 frames), icon spacing right for "Alice" and an 18-letter name. Not verified:
+  a real phone (mic permission prompt, the preset, echo with the speaker), a real voice, 3-4 players.

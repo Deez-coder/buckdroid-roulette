@@ -1,0 +1,48 @@
+From 7446a2600e5c191086709458c56fa2cfdecb3264 Mon Sep 17 00:00:00 2001
+From: buckdroid <buckdroid@localhost>
+Date: Mon, 30 Nov 2026 17:42:47 +0300
+Subject: [PATCH] Buckdroid: voice chat (microphone permission,
+ voice-communication recording preset)
+
+---
+ platform/android/audio_driver_opensl.cpp               | 10 ++++++++++
+ platform/android/java/app/src/main/AndroidManifest.xml |  2 ++
+ 2 files changed, 12 insertions(+)
+
+diff --git a/platform/android/audio_driver_opensl.cpp b/platform/android/audio_driver_opensl.cpp
+index 9dfb60a..8706563 100644
+--- a/platform/android/audio_driver_opensl.cpp
++++ b/platform/android/audio_driver_opensl.cpp
+@@ -228,6 +228,16 @@ Error AudioDriverOpenSL::init_input_device() {
+ 	SLresult res = (*EngineItf)->CreateAudioRecorder(EngineItf, &recorder, &recSource, &recSnk, 2, ids, req);
+ 	ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+ 
++	// Buckdroid: record for voice chat (the phone's echo cancelling, noise suppression and level control). Must be set
++	// before Realize; a phone that refuses it records as before.
++	SLAndroidConfigurationItf config_itf;
++	if ((*recorder)->GetInterface(recorder, SL_IID_ANDROIDCONFIGURATION, (void *)&config_itf) == SL_RESULT_SUCCESS) {
++		SLuint32 preset = SL_ANDROID_RECORDING_PRESET_VOICE_COMMUNICATION;
++		if ((*config_itf)->SetConfiguration(config_itf, SL_ANDROID_KEY_RECORDING_PRESET, &preset, sizeof(SLuint32)) != SL_RESULT_SUCCESS) {
++			WARN_PRINT("Buckdroid: the voice-communication recording preset was refused");
++		}
++	}
++
+ 	res = (*recorder)->Realize(recorder, SL_BOOLEAN_FALSE);
+ 	ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+ 
+diff --git a/platform/android/java/app/src/main/AndroidManifest.xml b/platform/android/java/app/src/main/AndroidManifest.xml
+index 3b06a4f..71ceb50 100644
+--- a/platform/android/java/app/src/main/AndroidManifest.xml
++++ b/platform/android/java/app/src/main/AndroidManifest.xml
+@@ -20,6 +20,8 @@
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+     <!-- Buckdroid: the low-latency Wi-Fi mode during multiplayer (a Wi-Fi lock). Normal permission, no prompt. -->
+     <uses-permission android:name="android.permission.WAKE_LOCK" />
++    <!-- Buckdroid: voice chat in multiplayer. Asked for the first time the player switches the mic on. -->
++    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+ 
+     <application
+         android:label="Buckdroid Roulette"
+-- 
+2.53.0.windows.2
+

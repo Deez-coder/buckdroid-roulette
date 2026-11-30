@@ -118,12 +118,35 @@ func _read_settings() -> void:
 func _input(event: InputEvent) -> void:
 	if _debug and (event is InputEventScreenTouch or event is InputEventMouseButton):
 		print("[bd-touch] in ", event)
+	if _voice_finger(event):
+		return
 	if (event is InputEventScreenTouch or event is InputEventScreenDrag) and _handle_look(event):
 		return
 	if mode == "relative":
 		_input_relative(event)
 	else:
 		_input_direct(event)
+
+
+## A finger put down on the voice chat's mic button belongs to it until it is lifted (hold to talk), in every control
+## mode; the game and the look-around never see it.
+var _voice_index := -1
+
+
+func _voice_finger(event: InputEvent) -> bool:
+	if event is InputEventScreenTouch:
+		var voice := get_node_or_null(^"/root/BuckdroidVoice")
+		if event.pressed:
+			if _voice_index < 0 and voice and voice.press_at(event.position):
+				_voice_index = event.index
+				return true
+		elif event.index == _voice_index:
+			_voice_index = -1
+			if voice:
+				voice.release()
+			return true
+		return false
+	return event is InputEventScreenDrag and event.index == _voice_index
 
 
 ## Our own boxes (chat, lobby ID entry) take a tap before the game sees it as a click.

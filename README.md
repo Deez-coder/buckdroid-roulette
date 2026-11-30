@@ -40,6 +40,9 @@ Vulkan.
 - Players connect directly to each other (peer-to-peer, encrypted). There's no game server, and no account is needed.
 - Short connection drops reconnect on their own; a player's seat is held for 20 seconds.
 - In-game chat in the lobby and during a match, with your own nickname (set in the launcher). Chat can be turned off.
+- Voice chat: tap the mic button to switch your mic on or off, or hold it to talk (your choice in the launcher). A mic
+  icon shows next to the name of whoever is speaking, above their seat and in the lobby list. The mic always starts
+  off, and Android asks for the microphone permission the first time.
 - Low latency: the phone's low-latency Wi-Fi mode is used while in a lobby, and the ping shows in the performance
   overlay.
 - Note: as in any peer-to-peer game, players in a lobby can see each other's internet address.
@@ -87,6 +90,7 @@ decisions and tested everything on real phones.
 
 - **Me (Deez-coder)**: the project, direction, design decisions, testing.
 - **Claude** (Anthropic): code, engine patches, tools, documentation.
+- **The mic icon** was drawn for this project by a friend of mine.
 - **v1** (Discord: `v1_fromultrakill__04991`): testing the game and multiplayer with me.
 - **Buckshot Roulette** is made by Mike Klubnika and published by CRITICAL REFLEX. Buckdroid Roulette only makes your own
   copy run on Android. Please [buy the game](https://store.steampowered.com/app/2835570/Buckshot_Roulette/).

@@ -261,9 +261,16 @@ public class LauncherActivity extends KitActivity {
         });
         m.addView(name, fullWidth(48));
         m.addView(toggle(mp, "chat", "In-game chat", "on", "off", "on", "Messages with the other players at the table."));
+        m.addView(toggle(mp, "voice", "Voice chat", "on", "off", "on", "Talk with the other players. Your mic always "
+                + "starts off: the mic button next to CHAT switches it. Android asks for the microphone the first time."));
+        m.addView(choice(mp, "voice_mode", "Talking", new String[]{"toggle", "hold"},
+                new String[]{"Tap to switch", "Hold to talk"}, "toggle",
+                "Tap to switch: the mic stays on until you tap again, and you are only sent while you speak. "
+                + "Hold to talk: you are sent while you hold the mic button."));
+        m.addView(slider(mp, "voice_volume", "Voice volume", 0, 200, 10, 100, "%", 1f, null));
         m.addView(text("Games are played directly between the phones (the host's phone connects everyone). As in any "
                 + "peer-to-peer game, the players at a table can see each other's internet address; nothing else about "
-                + "you is shared, and the game and chat never pass through a server.", 11, DIM, false));
+                + "you is shared, and the game, chat and voice never pass through a server.", 11, DIM, false));
         content.addView(m);
     }
 

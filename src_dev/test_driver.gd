@@ -206,6 +206,25 @@ func _run() -> void:
 			"chatlog":  # chatlog: the chat lines received so far and the CHAT button's text
 				var chat2 := get_node_or_null(^"/root/BuckdroidChat")
 				_log("chatlog: shown %s, button '%s', popup '%s', lines %s" % [chat2._layer.visible, chat2._button.text, chat2._popup.text, chat2._lines])
+			"voicetap":  # voicetap: a real tap on the voice chat's mic button
+				var vb: Control = get_node_or_null(^"/root/BuckdroidVoice")._button
+				await _touch(_to_window(vb.get_global_rect().get_center()))
+				_log("voicetap: button at %s" % vb.get_global_rect())
+			"voicestate":  # voicestate: mic, gate, who is heard, the speaking icons on the name tags
+				var v := get_node_or_null(^"/root/BuckdroidVoice")
+				var heard := {}
+				for id in v._remote:
+					var sp = v._remote[id]
+					heard[id] = {"speaking": v.is_speaking(id), "queue": sp.queue.size(), "in": sp.frames_in, "late": sp.frames_late,
+							"gen_free": sp.playback.get_frames_available(), "ahead_ms": int((sp.ahead_until - Time.get_ticks_msec() / 1000.0) * 1000)}
+				var icons := []
+				for k in v._tags:
+					var spr = v._tags[k]
+					if is_instance_valid(spr):
+						icons.append("%s visible=%s in_tree=%s tag='%s' tag_visible=%s" % [spr.name, spr.visible,
+								spr.is_visible_in_tree(), spr.get_parent().text, spr.get_parent().visible])
+				_log("voicestate: ping %d shown %s mode %s mic_on %s holding %s capturing %s transmitting %s heard %s icons %s" % [
+						get_node(^"/root/BuckdroidNet").ping_ms(), v._layer.visible, v.mode, v.mic_on, v.holding, v._capturing, v.transmitting, heard, icons])
 			"codetest":  # codetest: lobby code round trips (random IDs, the smallest and largest, misread letters, junk)
 				var LC := load("res://buckdroid/net/lobby_code.gd")
 				var bad := 0

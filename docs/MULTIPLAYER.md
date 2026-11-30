@@ -106,6 +106,32 @@ behind it). The game's scripts stay unchanged; the game "thinks" it is talking t
   and lobby screens and on our boxes (TouchPad.setPassThrough / setPassRects).
 - Later: per-player mute.
 
+### Voice chat
+- Done (src/net/voice.gd, BuckdroidVoice): a mic button left of the CHAT text (lobby and match, while in a lobby;
+  multiplayer.ini voice). voice_mode toggle (default: tap switches the mic; a loudness gate, RMS 0.012 with 0.4 s hang,
+  decides when frames go out) or hold (sent while held). The mic starts off in every lobby. Touch: BuckdroidTouch hands a
+  finger that lands on the button to BuckdroidVoice.press_at/release in every control mode (so hold works in Trackpad
+  and Buttons modes too); the button is also a registered overlay (pad pass rects, consume_tap).
+- Capture: AudioServer.get_input_frames (no capture bus), averaged down to 16 kHz mono, 320-sample frames, IMA ADPCM
+  with a per-frame header (163 bytes). Android: OS.request_permission("RECORD_AUDIO") first; the engine starts the
+  input itself when the permission is granted, voice.gd then takes it over or stops it. Engine patch 46-0020 sets
+  SL_ANDROID_RECORDING_PRESET_VOICE_COMMUNICATION on the OpenSL recorder (AEC/NS/AGC).
+- Transport: MSG_VOICE (4) = sender s64, seq u16, frame, on a second negotiated data channel ("bdv", id 2,
+  ordered false, maxRetransmits 0). Members send to the host; the host checks the sender is that peer, plays it and
+  forwards to the other voice-capable peers. Peers say "voice": 1 in hello/welcome; nobody sends voice to a peer that
+  did not (older versions would reset the unknown stream). Separate limit: 200 voice packets/s per peer.
+- Playback: one AudioStreamGenerator (16 kHz) per speaker, frames ordered by seq, 3-frame start buffer, kept at most
+  100 ms ahead, late frames dropped, a frame skipped every 0.25 s while more than 4 wait (hitch catch-up), freed after
+  10 s of silence. Speaking = a frame in the last 0.3 s.
+- Indicators: match name tags (MP_UserInstanceHandler.instance_property_array -> state_manager.nametag, a Label3D):
+  a Sprite3D child with the label's billboard/no-depth settings, placed with its offset (follows the billboard) left
+  of the measured text width, so it fits any name length. Lobby list (MP_LobbyUI.array_members, same order as
+  GlobalSteam.LOBBY_MEMBERS): a TextureRect right of the measured name; your own shows while you are sent.
+- The friend's icon is black/dark grey; voice.gd adds a white 8 px (one icon pixel) outline at load so it shows on dark
+  screens, and tints it (green while sending / on the lobby list, red slash while the mic is off).
+- Verified on PC (two copies over the internet room, a test tone via --bd-voice-tone): 50 frames/s delivered, none
+  late, ping unchanged (20-30 ms), icons on the name tag and the lobby list.
+
 ### Lobby codes
 - The lobby ID (18 digits, ~60 random bits) is shown, copied and typed as a 12-character Crockford base32 code
   (src/net/lobby_code.gd). The number itself is unchanged, so signalling, room lookup and its encryption keep the full

@@ -18,7 +18,8 @@
       "application/boot_splash/minimum_display_time": 0,
       "application/config/use_custom_user_dir": true,
       "application/config/custom_user_dir_name": "BuckdroidRoulette",
-      "input_devices/pointing/emulate_mouse_from_touch": false
+      "input_devices/pointing/emulate_mouse_from_touch": false,
+      "audio/driver/enable_input": true
     },
     "android": {
       "rendering/renderer/rendering_method": "mobile",

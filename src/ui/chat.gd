@@ -463,6 +463,14 @@ func _update_button() -> void:
 	_button.text = "CHAT (%d)" % _unread if _unread > 0 else "CHAT"
 
 
+## Width of the CHAT button's text (the button is wider, its text sits at its right end): the voice chat's mic button
+## goes just left of it.
+func button_text_width() -> float:
+	var font := _button.get_theme_font(&"font")
+	var fs := _button.get_theme_font_size(&"font_size")
+	return font.get_string_size(_button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x if font else 60.0
+
+
 ## Plain text only: no control characters, one line, at most 200 characters.
 static func _clean(t: String) -> String:
 	var out := ""

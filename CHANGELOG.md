@@ -8,6 +8,11 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
 
 ## Unreleased
 
+### Voice chat (1.0.6)
+- **Voice chat in multiplayer** (`src/net/voice.gd`, BuckdroidVoice): a mic button (an icon drawn for the project by a friend of the author) next to CHAT in the lobby and during a match. Tap to switch the mic on or off (default; you are only sent while you speak, with a loudness gate), or hold to talk (launcher setting). The mic always starts off. A player who is speaking gets the mic icon next to their name tag above their seat in the match and next to their name in the lobby's player list. Voice volume 0-200% in the launcher. On the PC, V does what the button does.
+- **How it travels** (`src/net/session.gd`): 16 kHz mono, IMA ADPCM (about 8 KB/s while speaking), 20 ms frames over a second WebRTC data channel that is unordered and never resends, so voice can never hold up the game's packets. The host forwards it like chat. It is only sent to players whose version understands it (said in hello/welcome), so older versions in the same lobby are unaffected. Playback keeps 60-100 ms of sound queued, skips lost frames, and catches up after a hitch.
+- **Microphone** (engine patch 46-0020, `patches/versions.json` `audio/driver/enable_input`): the app now declares the microphone permission; Android asks the first time the mic is switched on. Recording uses Android's voice-communication mode (the phone's echo cancelling, noise suppression and level control). Nothing is recorded or stored.
+
 ### Diagnostics (1.0.5)
 - **Why a tap does nothing in a match** (`src/input/touch_adapter.gd`): on a tap in a multiplayer match (Tap and Trackpad modes) the log records the game's own conditions for accepting a click (turn permission, free look, the game's cursor visibility, its menu, the revive state, mouse mode), only when they change. Read only. *Why:* a tester's taps stopped working right after being shot and revived (his turn, ~2.5 min until the players quit) while our chat kept working; nothing in the logs showed which of the game's conditions blocked the clicks.
 
