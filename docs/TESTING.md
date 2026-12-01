@@ -24,6 +24,7 @@ For people trying the app. It contains no part of Buckshot Roulette: you need yo
   In the lobby and elsewhere, press it twice. In Buttons mode the pad's house button does the same.
 - Same Wi-Fi works best; over mobile data most networks work, some strict ones do not (the app says so).
 - Look around: two fingers (one finger on an empty spot in Buttons mode, or a controller's left trigger + stick).
+- Lost the selection with a controller or the on-screen buttons? Press Select / View (or FIND on screen, F on a keyboard) and the game highlights something usable again.
 - Players in a lobby can see each other's internet address, as in any peer-to-peer game.
 - Chat: tap CHAT (top right, in the lobby and during a match). New messages show briefly under the button while the
   box is closed; drag the message list to scroll; Enter or the keyboard's Send key sends. Chat can be turned off in the

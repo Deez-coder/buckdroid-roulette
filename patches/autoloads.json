@@ -46,6 +46,10 @@
       "script": "input/back_button.gd"
     },
     {
+      "name": "BuckdroidPad",
+      "script": "input/controller_guard.gd"
+    },
+    {
       "name": "BuckdroidTransparencyFallback",
       "script": "render/transparency_fallback.gd"
     },

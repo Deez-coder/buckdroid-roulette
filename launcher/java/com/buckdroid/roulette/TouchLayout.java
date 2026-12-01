@@ -15,16 +15,18 @@ import java.util.Locale;
 
 public final class TouchLayout {
     /* What a button sends: Godot's joypad button numbers (JoyButton), or MENU. */
-    public static final int J_A = 0, J_B = 1, J_UP = 11, J_DOWN = 12, J_LEFT = 13, J_RIGHT = 14, MENU = -2;
+    public static final int J_A = 0, J_B = 1, J_UP = 11, J_DOWN = 12, J_LEFT = 13, J_RIGHT = 14, J_BACK = 4, MENU = -2;
 
-    /* Icons (TouchRenderer): 1 A, 2 B, 5 a house, 12-15 arrows up right down left. */
-    public static final String[] KEYS = {"A", "B", "UP", "DOWN", "LEFT", "RIGHT", "MENU"};
-    public static final int[] BIT = {J_A, J_B, J_UP, J_DOWN, J_LEFT, J_RIGHT, MENU};
-    public static final int[] ICON = {1, 2, 12, 14, 15, 13, 5};
+    /* Icons (TouchRenderer): 1 A, 2 B, 5 a house, 12-15 arrows up right down left, 20 a crosshair. FIND sends the controller
+     * Select/Back button, which BuckdroidPad (controller_guard.gd) uses to make the game highlight something usable. */
+    public static final String[] KEYS = {"A", "B", "UP", "DOWN", "LEFT", "RIGHT", "MENU", "FIND"};
+    public static final int[] BIT = {J_A, J_B, J_UP, J_DOWN, J_LEFT, J_RIGHT, MENU, J_BACK};
+    public static final int[] ICON = {1, 2, 12, 14, 15, 13, 5, 20};
     public static final float[][] DEF = {      /* x, y, radius (parts of the height) */
         {0.925f, 0.640f, 0.085f}, {0.840f, 0.820f, 0.085f},                                                      /* A, B: bottom right */
         {0.110f, 0.560f, 0.065f}, {0.110f, 0.840f, 0.065f}, {0.045f, 0.700f, 0.065f}, {0.175f, 0.700f, 0.065f},  /* the D-pad: bottom left */
-        {0.050f, 0.090f, 0.050f}};                                                                               /* MENU: top left */
+        {0.050f, 0.090f, 0.050f},                                                                                /* MENU: top left */
+        {0.940f, 0.430f, 0.055f}};                                                                               /* FIND: above A */
     public static final int N = KEYS.length, NBUTTONS = N;
     /* No sticks in this layout; the editor checks i >= LSTICK to draw one. */
     public static final int LSTICK = N, RSTICK = N + 1;

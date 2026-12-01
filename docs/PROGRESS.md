@@ -483,3 +483,13 @@ User decision: peer-to-peer online play by room code, local Wi-Fi play and an in
   copies over the internet room and a test tone: 50 frames/s, no late frames, ping unchanged, playback catches up
   after the match-load hitch (queue 1-3 frames), icon spacing right for "Alice" and an 18-letter name. Not verified:
   a real phone (mic permission prompt, the preset, echo with the speaker), a real voice, 3-4 players.
+- 2026-12-01 1.0.7 (versionCode 8, committed, not pushed): controller guard (src/input/controller_guard.gd,
+  BuckdroidPad) after a user's report that controller input once stopped working (no logs). From the game's
+  ControllerManager / MP_ControllerManager / MP_UserCameraLook: focus lost or on a hidden control while the controller
+  is active (the game's SetPrevFocus grabs only once per mode switch), previousFocus freed (script error on every
+  press), free look left on when its release was missed (camera captured, checkingForInput false), sticks not centred
+  after an unplug or app switch. Each is undone; the lobby-only focus fix moved out of boot.gd. Find button: joypad
+  Back (device 15 = on-screen FIND, new crosshair button in TouchLayout/TouchRenderer), F on a keyboard. Test driver:
+  padstate, padbreak <nofocus|hidden|freed|look>. Verified on PC: menu (all three focus breaks recovered by one d-pad
+  press, find from mouse mode), two-copy match (look stuck ended after 0.5 s and checkingForInput restored, find showed
+  the game's brackets). Not verified: a phone, a real controller, the on-screen FIND button (Java, needs the phone).

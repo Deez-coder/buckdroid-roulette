@@ -206,6 +206,42 @@ func _run() -> void:
 			"chatlog":  # chatlog: the chat lines received so far and the CHAT button's text
 				var chat2 := get_node_or_null(^"/root/BuckdroidChat")
 				_log("chatlog: shown %s, button '%s', popup '%s', lines %s" % [chat2._layer.visible, chat2._button.text, chat2._popup.text, chat2._lines])
+			"padstate":  # padstate: controller mode, the focused control, the guard's counters
+				var pad := get_node_or_null(^"/root/BuckdroidPad")
+				var fo := get_viewport().gui_get_focus_owner()
+				var ms := []
+				for m in pad._managers:
+					if is_instance_valid(m):
+						var cur = m.get("cursor")
+						var pf = m.get("previousFocus")
+						ms.append("%s(active=%s checking=%s prev=%s)" % [m.name, cur.get("controller_active") if cur else "?", m.get("checkingForInput"), pf.name if pf != null and is_instance_valid(pf) else "-"])
+				var lk := []
+				for l in pad._looks:
+					if is_instance_valid(l):
+						lk.append(l.get("looking_active"))
+				_log("padstate: focus %s (%s) usable %s, managers %s, looks %s, mouse %s, finds %d, recoveries %d" % [fo.name if fo else "-", fo.get_path() if fo else "", pad._usable(fo), ms, lk, Input.mouse_mode, pad.finds, pad.recoveries])
+			"padbreak":  # padbreak <nofocus|hidden|freed|look>: put the game's controller code in a stuck state
+				var pad2 := get_node_or_null(^"/root/BuckdroidPad")
+				var fo2 := get_viewport().gui_get_focus_owner()
+				match p[1]:
+					"nofocus":
+						if fo2: fo2.release_focus()
+					"hidden":   # focus stays on a control that is then hidden
+						if fo2:
+							fo2.visible = false
+							get_tree().create_timer(4.0).timeout.connect(func(): fo2.visible = true)
+					"freed":    # previousFocus -> a control that is freed
+						var dummy := Button.new()
+						get_tree().current_scene.add_child(dummy)
+						for m in pad2._managers:
+							m.set("previousFocus", dummy)
+						if fo2: fo2.release_focus()
+						dummy.free()
+					"look":     # free look on, its button released without the game seeing it
+						for l in pad2._looks:
+							if is_instance_valid(l) and l.get("properties").get("is_active"):
+								l.call(&"BeginCameraLook")
+				_log("padbreak " + p[1])
 			"voicetap":  # voicetap: a real tap on the voice chat's mic button
 				var vb: Control = get_node_or_null(^"/root/BuckdroidVoice")._button
 				await _touch(_to_window(vb.get_global_rect().get_center()))

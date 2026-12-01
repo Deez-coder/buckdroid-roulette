@@ -109,6 +109,12 @@ public final class TouchRenderer {
             letter(c, L_R, cx, cy + 0.18f * R, R, 0.55f);
             tri(c, cx, cy, R, 0.0f, -0.33f, 0.2f, -0.58f, -0.2f, -0.58f);
         } else if (g == 17) letter(c, L_WAVE, cx, cy, R, 1f);
+        else if (g == 20) {                                                              /* FIND: a crosshair */
+            c.drawCircle(cx, cy, 0.36f * R, ink);
+            c.drawLine(cx, cy - 0.62f * R, cx, cy - 0.5f * R, ink); c.drawLine(cx, cy + 0.5f * R, cx, cy + 0.62f * R, ink);
+            c.drawLine(cx - 0.62f * R, cy, cx - 0.5f * R, cy, ink); c.drawLine(cx + 0.5f * R, cy, cx + 0.62f * R, cy, ink);
+            c.drawCircle(cx, cy, 0.09f * R, inkFill);
+        }
         else if (g == 18 || g == 19) {                                                   /* a stick's knob */
             c.drawCircle(cx, cy, 0.56f * R, ink);
             letter(c, g == 18 ? L_L : L_R, cx, cy, R, 0.62f);
