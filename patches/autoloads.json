@@ -58,6 +58,10 @@
       "script": "render/render_settings.gd"
     },
     {
+      "name": "BuckdroidWidescreen",
+      "script": "render/widescreen.gd"
+    },
+    {
       "name": "BuckdroidThermal",
       "script": "render/thermal_guard.gd"
     },

@@ -52,6 +52,7 @@ Vulkan.
   - **Tap**: tap what you want to use.
   - **Trackpad**: drag a cursor, tap to click.
   - **Buttons**: an on-screen controller with a layout editor.
+- Optional widescreen: fills phones wider than 16:9 instead of black bars at the sides (Graphics -> Widescreen).
 - Real controllers work too. Select / View (or FIND on screen) highlights something usable if the selection is ever lost.
 - Look around at the multiplayer table with two fingers (one finger on an empty spot in Buttons mode). The look speed
   can be adjusted.

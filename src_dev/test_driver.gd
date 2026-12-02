@@ -79,6 +79,26 @@ func _run() -> void:
 				_log("scene: " + (s.scene_file_path if s else "<none>"))
 			"gotoscene":  # gotoscene <res path>: change scene the way the game does (e.g. back to the lobby after a match)
 				get_tree().change_scene_to_file(p[1])
+			"aspect":  # aspect <keep|expand>: the window's content aspect (widescreen test)
+				get_tree().root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND if p[1] == "expand" else Window.CONTENT_SCALE_ASPECT_KEEP
+				_log("aspect %s, visible rect %s" % [p[1], get_viewport().get_visible_rect()])
+			"winsize":  # winsize <w> <h>: windowed at that size (phone aspect ratios on the PC)
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+				DisplayServer.window_set_size(Vector2i(int(p[1]), int(p[2])))
+				await get_tree().process_frame
+				_log("winsize -> %s" % DisplayServer.window_get_size())
+			"fullrects":  # fullrects: game controls that cover (nearly) the whole 960x540 screen, for the widescreen work
+				var ws := get_node_or_null(^"/root/BuckdroidWidescreen")
+				for c in get_tree().root.find_children("*", "Control", true, false):
+					var r: Rect2 = c.get_global_rect()
+					if r.size.x >= 900 and r.size.y >= 480:
+						var mat: String = str(c.material.shader.resource_path if c.material is ShaderMaterial and c.material.shader else "") if "material" in c else ""
+						_log("fullrect %s %s vis=%s rect=%s scale=%s wide=%s layer=%s mat=%s" % [c.get_class(), c.get_path(), c.is_visible_in_tree(), r, c.get_global_transform().get_scale(), ws._wide.has(c.get_instance_id()) if ws else "-", c.get_canvas_layer_node().name if c.get_canvas_layer_node() else "root", mat])
+				for n in get_tree().root.find_children("*", "SubViewport", true, false):
+					_log("subviewport %s size %s" % [n.get_path(), n.size])
+			"viewinfo":  # viewinfo: window size, content scale, the root viewport's visible rect
+				var w := get_tree().root
+				_log("viewinfo: window %s, content size %s mode %s aspect %s, visible %s" % [DisplayServer.window_get_size(), w.content_scale_size, w.content_scale_mode, w.content_scale_aspect, w.get_visible_rect()])
 			"focus":  # focus: which control has the keyboard/controller focus
 				var fo := get_viewport().gui_get_focus_owner()
 				_log("focus: %s" % (str(fo.get_path()) if fo else "<none>"))

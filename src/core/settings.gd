@@ -9,7 +9,7 @@
 ##
 ##   graphics.ini   shadow_mode = mixed | cube | paraboloid     fps_cap = 60 | 30 | 0 (unlimited)
 ##   controls.ini   touch_mode = direct | relative   cursor_speed = 1.00 (0.25 - 4)   cursor_size = 1.00 (0.5 - 3)
-##   graphics.ini   fps_counter = off | on (performance overlay)
+##   graphics.ini   fps_counter = off | on (performance overlay)   widescreen = off | on (fill screens wider than 16:9)
 ##   multiplayer.ini   nickname = <text, up to 24 characters; case kept>   chat = on | off   read_backlog = on | off
 ##   multiplayer.ini   voice = on | off   voice_mode = toggle | hold   voice_volume = 100 (0 - 200, percent)
 ##
@@ -20,7 +20,7 @@ extends Node
 signal controls_changed
 
 const DEFAULTS := {
-	"graphics": {"shadow_mode": "", "fps_cap": "", "fps_counter": "off", "idle_fps": "", "telemetry": "off", "transparency_fallback": "", "render_scale": "", "shadow_refresh": "", "shadow_resolution": "", "shadow_softness": "", "mesh_detail": "", "thermal_guard": "", "thermal_guard_level": ""},   # "" = let BuckdroidRender pick the platform default
+	"graphics": {"shadow_mode": "", "fps_cap": "", "fps_counter": "off", "idle_fps": "", "telemetry": "off", "transparency_fallback": "", "render_scale": "", "shadow_refresh": "", "shadow_resolution": "", "shadow_softness": "", "mesh_detail": "", "thermal_guard": "", "thermal_guard_level": "", "widescreen": "off"},   # "" = let BuckdroidRender pick the platform default
 	"controls": {"touch_mode": "direct", "cursor_speed": "1.00", "cursor_size": "1.00", "tap_assist": "off", "look_speed": "1.00"},
 	"multiplayer": {"nickname": "", "chat": "on", "read_backlog": "on", "voice": "on", "voice_mode": "toggle", "voice_volume": "100"},   # nickname "" = "Player" and 4 digits of the player ID
 }

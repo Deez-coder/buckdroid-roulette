@@ -8,6 +8,14 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
 
 ## Unreleased
 
+### Widescreen (1.0.8)
+- **Widescreen option** (`src/render/widescreen.gd`, BuckdroidWidescreen; graphics.ini `widescreen = off | on`, launcher Graphics -> Widescreen, default off = the PC picture). *Why:* user request; the game is made for 16:9 (960x540) and Godot keeps that shape, so phones wider than 16:9 showed black bars at the sides. With it on:
+  - the window's content aspect is "expand": the 3D view grows sideways (1170x540 on 19.5:9). The cameras keep their vertical field of view, so nothing is cut off or stretched; more of the room shows at the sides;
+  - the game's 2D layout (menus, text, lobby, controller targets) stays in a 960-wide area in the middle: the root canvas and the game's CanvasLayers move right by half the extra width, and controls anchored to the screen get their 960-wide box back. A 3D object moves right by the same amount, so the controller brackets still sit on their table squares, and the game's controller raycast points (`mouseRaycastVector`) move with them;
+  - full-screen layers (the posterize/dither post-processing passes, fades to black, click blockers) are widened to the whole screen, so the sides look the same and go dark with the middle. Full-screen pictures (TextureRect) are not stretched; they stay in the middle;
+  - our overlays (chat, mic, lobby code, toasts) are anchored to the real screen edges, so they sit at the edges.
+  About a fifth more 3D pixels on a 19.5:9 phone. The game never reads the screen size or projects 3D positions to 2D itself (checked), so it does not notice.
+
 ### Controller (1.0.7)
 - **Controller input no longer gets stuck** (`src/input/controller_guard.gd`, BuckdroidPad). *Why:* a user's controller stopped responding once (no logs). Reading the game's own controller code showed four states it never leaves by itself; each is now undone from outside:
   - nothing (or a hidden control) selected while the controller is in use: the game picks a control for the d-pad only once per switch into controller mode, so the d-pad did nothing until the mouse or a touch was used. A d-pad or stick press then selects a control (that press only selects). This replaces the lobby-only fix from 1.0.x in `boot.gd` and works on every screen;

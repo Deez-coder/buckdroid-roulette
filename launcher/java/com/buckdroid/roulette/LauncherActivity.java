@@ -349,6 +349,9 @@ public class LauncherActivity extends KitActivity {
         p.addView(header("Picture"));
         p.addView(slider(g, "render_scale", "3D resolution", 50, 100, 5, 100, "%", 0.01f,
                 "100% = the game's own picture. Lower is cooler and faster but softer; menus and text stay sharp."));
+        p.addView(toggle(g, "widescreen", "Widescreen", "on", "off", "off",
+                "Fills screens wider than 16:9 instead of black bars at the sides: more of the room shows, menus stay in the "
+                        + "middle. Off is the PC picture. About a fifth more 3D work on a 19.5:9 phone."));
         /* "Cooler shadows": a shortcut for the two settings below (softness 1, detail Medium). Measured on a Galaxy S24
          * Ultra in a multiplayer match: about 30% less GPU work, and the screenshots look the same. */
         boolean cool = "1".equals(g.get("shadow_softness", "2")) && "2048".equals(g.get("shadow_resolution", "4096"));

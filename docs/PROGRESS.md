@@ -493,3 +493,13 @@ User decision: peer-to-peer online play by room code, local Wi-Fi play and an in
   padstate, padbreak <nofocus|hidden|freed|look>. Verified on PC: menu (all three focus breaks recovered by one d-pad
   press, find from mouse mode), two-copy match (look stuck ended after 0.5 s and checkingForInput restored, find showed
   the game's brackets). Not verified: a phone, a real controller, the on-screen FIND button (Java, needs the phone).
+- 2026-12-02 1.0.8 (versionCode 9, committed, not pushed): widescreen option (src/render/widescreen.gd, graphics.ini
+  widescreen, default off). content_scale_aspect = expand; root canvas_transform and game CanvasLayer offsets move the
+  2D layout to a centred 960-wide area; top-level anchored controls get their 960 box back; full-screen ColorRect/Panel
+  layers (post-processing passes are ColorRects scaled 4.87x, under Camera/post processing) are widened;
+  mouseRaycastVector shifted. Test driver: winsize, aspect, viewinfo, fullrects. PC-verified at 1170x540: menu centred,
+  filter over the full width, intro, lobby, two-copy match (controller brackets exactly +105 px on the same table
+  square), a tap on the centred MULTIPLAYER opened the lobby. Note for tests: the game resizes its PC window to its own
+  setting, so set the size with `winsize` after start; a `wait` across a scene load can end in the load's first frame.
+  Not verified: a phone (cutout side: the game activity uses shortEdges, so the picture should reach both edges),
+  single-player table and death screens (pictures stay centred, 3D at the sides), the dealer table's 2D prompts.
