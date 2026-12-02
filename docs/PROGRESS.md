@@ -503,3 +503,12 @@ User decision: peer-to-peer online play by room code, local Wi-Fi play and an in
   setting, so set the size with `winsize` after start; a `wait` across a scene load can end in the load's first frame.
   Not verified: a phone (cutout side: the game activity uses shortEdges, so the picture should reach both edges),
   single-player table and death screens (pictures stay centred, 3D at the sides), the dealer table's 2D prompts.
+- 2026-12-02 release prep: the user asked to release everything since 1.0.4 as **1.0.5** (versionName 1.0.5,
+  versionCode 10, above every dev build). Phone test (S24 Ultra, release APK installed over 1.0.4): the launcher
+  updated the converted game by itself after the update; widescreen fills 2340x1080 edge to edge (viewport 1170x540),
+  the menu and lobby centred; voice: phone received ~3000 tone frames from a PC joiner with 0 late, speaking icon on the
+  name tag; mic: Android's permission prompt appeared, after Allow the phone captured and the PC got 427 frames of
+  the user's voice, no preset warning; free look left on by stray touches was ended by the controller guard; FIND button
+  drawn above A. The game activity is not exported: start dev runs with the PLAY intent on LauncherActivity. Test
+  driver taps now map through canvas + screen transforms (widescreen-safe). Phone restored (game.pck checksum, config).
+  Not verified: find on the player's own turn on a phone, echo with the speaker, 3-4 players.

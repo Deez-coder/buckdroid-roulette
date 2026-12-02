@@ -216,12 +216,12 @@ func _run() -> void:
 			"chatsay":  # chatsay <text, + for spaces>: open the chat with a real tap on CHAT (if closed), type, tap SEND
 				var chat := get_node_or_null(^"/root/BuckdroidChat")
 				if not chat._panel.visible:
-					await _touch(_to_window(chat._button.get_global_rect().get_center()))
+					await _touch(_ui_to_window(chat._button.get_global_rect().get_center()))
 					await get_tree().create_timer(0.3).timeout
-				await _touch(_to_window(chat._entry.get_global_rect().get_center()))
+				await _touch(_ui_to_window(chat._entry.get_global_rect().get_center()))
 				chat._entry.text = p[1].replace("+", " ")
 				var send_btn: Control = chat._overlay[4]   # registered in order: CHAT, panel, CLOSE, field, SEND
-				await _touch(_to_window(send_btn.get_global_rect().get_center()))
+				await _touch(_ui_to_window(send_btn.get_global_rect().get_center()))
 				_log("chatsay: panel %s, focus %s, entry now '%s'" % [chat._panel.visible, chat._entry.has_focus(), chat._entry.text])
 			"chatlog":  # chatlog: the chat lines received so far and the CHAT button's text
 				var chat2 := get_node_or_null(^"/root/BuckdroidChat")
@@ -239,7 +239,12 @@ func _run() -> void:
 				for l in pad._looks:
 					if is_instance_valid(l):
 						lk.append(l.get("looking_active"))
-				_log("padstate: focus %s (%s) usable %s, managers %s, looks %s, mouse %s, finds %d, recoveries %d" % [fo.name if fo else "-", fo.get_path() if fo else "", pad._usable(fo), ms, lk, Input.mouse_mode, pad.finds, pad.recoveries])
+				var sg := []
+				for pr in get_tree().current_scene.find_children("*", "", true, false):
+					if pr.get_script() and pr.get_script().resource_path.get_file() == "MP_UserInstanceProperties.gd" and pr.get("is_active"):
+						var b = pr.get("btn_shotgun")
+						sg.append("shotgun visible=%s usable=%s" % [b.is_visible_in_tree() if b else "-", pad._usable(b)])
+				_log("padstate: focus %s (%s) usable %s, managers %s, looks %s, mouse %s, finds %d, recoveries %d, %s" % [fo.name if fo else "-", fo.get_path() if fo else "", pad._usable(fo), ms, lk, Input.mouse_mode, pad.finds, pad.recoveries, sg])
 			"padbreak":  # padbreak <nofocus|hidden|freed|look>: put the game's controller code in a stuck state
 				var pad2 := get_node_or_null(^"/root/BuckdroidPad")
 				var fo2 := get_viewport().gui_get_focus_owner()
@@ -264,7 +269,7 @@ func _run() -> void:
 				_log("padbreak " + p[1])
 			"voicetap":  # voicetap: a real tap on the voice chat's mic button
 				var vb: Control = get_node_or_null(^"/root/BuckdroidVoice")._button
-				await _touch(_to_window(vb.get_global_rect().get_center()))
+				await _touch(_ui_to_window(vb.get_global_rect().get_center()))
 				_log("voicetap: button at %s" % vb.get_global_rect())
 			"voicestate":  # voicestate: mic, gate, who is heard, the speaking icons on the name tags
 				var v := get_node_or_null(^"/root/BuckdroidVoice")
@@ -332,7 +337,7 @@ func _run() -> void:
 			"menutap":  # menutap: a real tap on the on-screen MENU button (house, top left)
 				var bb := get_node(^"/root/BuckdroidBack")
 				if bb._button:
-					await _touch(_to_window(bb._button.get_global_rect().get_center()))
+					await _touch(_ui_to_window(bb._button.get_global_rect().get_center()))
 				_log("menutap: button %s" % [bb._button != null])
 			"inputmap":  # inputmap <action, + for spaces>: the events bound to an action
 				var an := p[1].replace("+", " ")
@@ -934,7 +939,7 @@ func _run() -> void:
 				await get_tree().process_frame
 			"chatclose":  # chatclose: a real tap on CLOSE
 				var chat7 := get_node_or_null(^"/root/BuckdroidChat")
-				await _touch(_to_window(chat7._overlay[2].get_global_rect().get_center()))
+				await _touch(_ui_to_window(chat7._overlay[2].get_global_rect().get_center()))
 				await get_tree().process_frame
 			"enter":  # enter: the Enter key (sends the chat message)
 				var chat8 := get_node_or_null(^"/root/BuckdroidChat")
@@ -989,9 +994,9 @@ func _run() -> void:
 			"chatopen":  # chatopen: open the chat with a real tap on CHAT and tap the text field
 				var chat4 := get_node_or_null(^"/root/BuckdroidChat")
 				if not chat4._panel.visible:
-					await _touch(_to_window(chat4._button.get_global_rect().get_center()))
+					await _touch(_ui_to_window(chat4._button.get_global_rect().get_center()))
 					await get_tree().create_timer(0.3).timeout
-				await _touch(_to_window(chat4._entry.get_global_rect().get_center()))
+				await _touch(_ui_to_window(chat4._entry.get_global_rect().get_center()))
 				_log("chatopen: panel %s, field focused %s" % [chat4._panel.visible, chat4._entry.has_focus()])
 			"inspect":
 				_inspect(p[1])
@@ -1088,10 +1093,14 @@ func _run() -> void:
 
 
 func _to_window(base_pos: Vector2) -> Vector2:
-	var win := Vector2(get_window().size)
-	var scale := minf(win.x / BASE.x, win.y / BASE.y)
-	var offset := (win - BASE * scale) / 2.0
-	return offset + base_pos * scale
+	# A point in the game's own 960x540 layout -> window pixels (also with widescreen: the game's layout is moved by the
+	# root canvas transform, and the viewport is scaled into the window by its screen transform).
+	return _ui_to_window(get_viewport().canvas_transform * base_pos)
+
+
+## A point on our own overlays (CanvasLayers, viewport coordinates) -> window pixels.
+func _ui_to_window(view_pos: Vector2) -> Vector2:
+	return get_viewport().get_screen_transform() * view_pos
 
 
 func _touch(pos: Vector2) -> void:

@@ -8,7 +8,11 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
 
 ## Unreleased
 
-### Widescreen (1.0.8)
+Release 1.0.5 (versionCode 10) holds everything down to the 1.0.4 fixes below. It was built up as 1.0.5-1.0.8 during
+development; none of those were released, so it ships as 1.0.5. The version code stays above every development build,
+so phones with any of them update in place.
+
+### Widescreen (1.0.5)
 - **Widescreen option** (`src/render/widescreen.gd`, BuckdroidWidescreen; graphics.ini `widescreen = off | on`, launcher Graphics -> Widescreen, default off = the PC picture). *Why:* user request; the game is made for 16:9 (960x540) and Godot keeps that shape, so phones wider than 16:9 showed black bars at the sides. With it on:
   - the window's content aspect is "expand": the 3D view grows sideways (1170x540 on 19.5:9). The cameras keep their vertical field of view, so nothing is cut off or stretched; more of the room shows at the sides;
   - the game's 2D layout (menus, text, lobby, controller targets) stays in a 960-wide area in the middle: the root canvas and the game's CanvasLayers move right by half the extra width, and controls anchored to the screen get their 960-wide box back. A 3D object moves right by the same amount, so the controller brackets still sit on their table squares, and the game's controller raycast points (`mouseRaycastVector`) move with them;
@@ -16,7 +20,7 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
   - our overlays (chat, mic, lobby code, toasts) are anchored to the real screen edges, so they sit at the edges.
   About a fifth more 3D pixels on a 19.5:9 phone. The game never reads the screen size or projects 3D positions to 2D itself (checked), so it does not notice.
 
-### Controller (1.0.7)
+### Controller (1.0.5)
 - **Controller input no longer gets stuck** (`src/input/controller_guard.gd`, BuckdroidPad). *Why:* a user's controller stopped responding once (no logs). Reading the game's own controller code showed four states it never leaves by itself; each is now undone from outside:
   - nothing (or a hidden control) selected while the controller is in use: the game picks a control for the d-pad only once per switch into controller mode, so the d-pad did nothing until the mouse or a touch was used. A d-pad or stick press then selects a control (that press only selects). This replaces the lobby-only fix from 1.0.x in `boot.gd` and works on every screen;
   - the game's remembered control (previousFocus) freed: its next switch into controller mode failed with a script error on every press. Cleared once the control is gone;
@@ -24,7 +28,7 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
   - a stick held when a controller is unplugged or the app is left: Godot sends no return to centre, so the game kept the last value. Centred.
 - **Find button**: Select / View / Back on a controller, F on a keyboard, and a new FIND button (crosshair) among the on-screen buttons (`TouchLayout.java`, `TouchRenderer.java`; movable in the layout editor). It makes the game draw its own selection on something usable: what it had selected, else the shotgun, else the lobby's first button, else the usable control nearest the centre. From mouse mode it switches the game to controller mode first, as a controller press does. "Nothing to select right now" if there is nothing.
 
-### Voice chat (1.0.6)
+### Voice chat (1.0.5)
 - **Voice chat in multiplayer** (`src/net/voice.gd`, BuckdroidVoice): a mic button (an icon drawn for the project by a friend of the author) next to CHAT in the lobby and during a match. Tap to switch the mic on or off (default; you are only sent while you speak, with a loudness gate), or hold to talk (launcher setting). The mic always starts off. A player who is speaking gets the mic icon next to their name tag above their seat in the match and next to their name in the lobby's player list. Voice volume 0-200% in the launcher. On the PC, V does what the button does.
 - **How it travels** (`src/net/session.gd`): 16 kHz mono, IMA ADPCM (about 8 KB/s while speaking), 20 ms frames over a second WebRTC data channel that is unordered and never resends, so voice can never hold up the game's packets. The host forwards it like chat. It is only sent to players whose version understands it (said in hello/welcome), so older versions in the same lobby are unaffected. Playback keeps 60-100 ms of sound queued, skips lost frames, and catches up after a hitch.
 - **Microphone** (engine patch 46-0020, `patches/versions.json` `audio/driver/enable_input`): the app now declares the microphone permission; Android asks the first time the mic is switched on. Recording uses Android's voice-communication mode (the phone's echo cancelling, noise suppression and level control). Nothing is recorded or stored.
