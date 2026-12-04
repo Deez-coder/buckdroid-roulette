@@ -1,6 +1,6 @@
 extends Node
 ## BuckdroidVoice - voice chat for multiplayer. Original code, part of Buckdroid Roulette (GPL-3.0-or-later).
-## The mic icon (ui/mic.png) was drawn for this project by a friend of the author.
+## The mic icon (ui/mic.png) was drawn for this project by Mr Frosty (credited in README.md).
 ##
 ## A mic button sits next to the CHAT button on the lobby screen and during a match (only while in a lobby;
 ## multiplayer.ini voice = on, the default). Two ways to talk (multiplayer.ini voice_mode):

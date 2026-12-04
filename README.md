@@ -91,7 +91,7 @@ decisions and tested everything on real phones.
 
 - **Me (Deez-coder)**: the project, direction, design decisions, testing.
 - **Claude** (Anthropic): code, engine patches, tools, documentation.
-- **The mic icon** was drawn for this project by a friend of mine.
+- **Mr Frosty** (Discord: `meow2222222222222`): drew the voice chat mic icon.
 - **v1** (Discord: `v1_fromultrakill__04991`): testing the game and multiplayer with me.
 - **Buckshot Roulette** is made by Mike Klubnika and published by CRITICAL REFLEX. Buckdroid Roulette only makes your own
   copy run on Android. Please [buy the game](https://store.steampowered.com/app/2835570/Buckshot_Roulette/).
