@@ -1,0 +1,17 @@
+diff --git a/include/mbedtls/platform.h b/include/mbedtls/platform.h
+index f1ec997..5dae7fe 100644
+--- a/include/mbedtls/platform.h
++++ b/include/mbedtls/platform.h
+@@ -395,8 +395,12 @@ int mbedtls_platform_set_exit(void (*exit_func)(int status));
+ #endif
+ 
+ #if !defined(MBEDTLS_PLATFORM_DEV_RANDOM)
++#if defined(__ANDROID__)
++#define MBEDTLS_PLATFORM_DEV_RANDOM "/dev/urandom"
++#else
+ #define MBEDTLS_PLATFORM_DEV_RANDOM "/dev/random"
+ #endif
++#endif
+ 
+ /* Arrange for mbedtls_platform_dev_random to always be visible to
+  * Doxygen, because it's linked from the documentation of

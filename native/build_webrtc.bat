@@ -13,6 +13,10 @@ call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\v
 cd /d "%ROOT%\.cache\webrtc-native"
 rem godot-cpp fixes for building on Windows: use the vcvars environment (SCons may not know the installed Visual Studio), response files for llvm-ar.
 git -C godot-cpp apply --check "%ROOT%\native\patches\godot-cpp-windows-host.patch" 2>nul && git -C godot-cpp apply "%ROOT%\native\patches\godot-cpp-windows-host.patch"
+rem mbedtls reads /dev/random for the DTLS certificate on Android (no glibc getrandom); on kernels before 5.6 that can block
+rem forever, freezing create_offer (a Huawei on Android 10 froze on every online join). Android reads /dev/urandom instead.
+git -C thirdparty\mbedtls apply --check "%ROOT%\native\patches\mbedtls-android-urandom.patch" 2>nul && git -C thirdparty\mbedtls apply "%ROOT%\native\patches\mbedtls-android-urandom.patch"
+git -C thirdparty\mbedtls apply --reverse --check "%ROOT%\native\patches\mbedtls-android-urandom.patch" 2>nul || (echo The mbedtls patch does not apply. & exit /b 1)
 if /i "%1"=="android" goto android
 python -m SCons platform=windows target=template_debug arch=x86_64 -j12 || exit /b 1
 goto :eof

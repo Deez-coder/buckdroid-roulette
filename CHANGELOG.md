@@ -8,6 +8,9 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
 
 ## Unreleased
 
+### Fixes (1.0.6): online play froze on some older phones
+- **The WebRTC library reads /dev/urandom on Android** (`native/patches/mbedtls-android-urandom.patch`, applied by `native/build_webrtc.bat`; both Android WebRTC libraries rebuilt). *Why:* a tester's Huawei (ANG-LX1, Android 10) froze every time he joined or hosted online, at the WebRTC `create_offer` call (his 1.0.4 log stopped at "room: starting the connection"). Found in the Machine Party port, which uses the same library, with a freeze watchdog: the game thread waited while the library's worker threads sat in `read` on `/dev/random`. libdatachannel makes the connection's DTLS certificate on those threads, and mbedtls 3.6.7 only uses the `getrandom` call with glibc; on Android it reads `/dev/random`, which on Linux kernels before 5.6 blocks while the kernel thinks it is short of entropy, and on that phone it never returned. Newer phones never block, which is why the bug showed on some devices only. `/dev/urandom` never blocks and is what Android's own SecureRandom uses; `getrandom` was not used because some older Android versions' app sandbox may not allow it. Confirmed by the same tester in the Machine Party port.
+
 Release 1.0.5 (versionCode 10) holds everything down to the 1.0.4 fixes below. It was built up as 1.0.5-1.0.8 during
 development; none of those were released, so it ships as 1.0.5. The version code stays above every development build,
 so phones with any of them update in place.

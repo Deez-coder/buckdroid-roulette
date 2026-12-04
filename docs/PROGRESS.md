@@ -512,3 +512,10 @@ User decision: peer-to-peer online play by room code, local Wi-Fi play and an in
   drawn above A. The game activity is not exported: start dev runs with the PLAY intent on LauncherActivity. Test
   driver taps now map through canvas + screen transforms (widescreen-safe). Phone restored (game.pck checksum, config).
   Not verified: find on the player's own turn on a phone, echo with the speaker, 3-4 players.
+- 2026-12-04 1.0.6 (versionCode 11): Niko's online freeze fixed with the cause found in the Machine Party port: mbedtls
+  reads /dev/random for the DTLS certificate on Android and it blocks forever on his pre-5.6 kernel (Huawei ANG-LX1,
+  Android 10). native/patches/mbedtls-android-urandom.patch (copied from Machine Party) applied and checked by
+  native/build_webrtc.bat; both Android libraries rebuilt (mbedtls + libdatachannel deleted first); both .so and the
+  APK's copy: /dev/urandom present, no "/dev/random\0". Run build_webrtc.bat from Git Bash (`cmd //c`): from
+  PowerShell it fails at once ("\Windows was unexpected") because of a stray quote in the user's PATH. Not yet
+  verified: an online join on a phone with this build, and Niko himself.
