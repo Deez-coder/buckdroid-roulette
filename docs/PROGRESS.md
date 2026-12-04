@@ -517,5 +517,7 @@ User decision: peer-to-peer online play by room code, local Wi-Fi play and an in
   Android 10). native/patches/mbedtls-android-urandom.patch (copied from Machine Party) applied and checked by
   native/build_webrtc.bat; both Android libraries rebuilt (mbedtls + libdatachannel deleted first); both .so and the
   APK's copy: /dev/urandom present, no "/dev/random\0". Run build_webrtc.bat from Git Bash (`cmd //c`): from
-  PowerShell it fails at once ("\Windows was unexpected") because of a stray quote in the user's PATH. Not yet
-  verified: an online join on a phone with this build, and Niko himself.
+  PowerShell it fails at once ("\Windows was unexpected") because of a stray quote in the user's PATH. Phone test
+  (S24 Ultra, 1.0.6 installed over 1.0.5, internet room only): phone hosting, PC joined in 0.5 s (ping 41 ms); PC
+  hosting, phone joined in 0.5 s (ping 57 ms). The S24's newer kernel never blocked anyway, so this shows the patched
+  library works; Niko's phone is the real proof. Phone restored.
