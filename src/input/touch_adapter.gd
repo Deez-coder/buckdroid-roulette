@@ -63,6 +63,8 @@ var _last_pos := Vector2.ZERO
 var _debug := OS.get_cmdline_user_args().has("--bd-touch-debug")
 var _overlay_touch := false       # the finger went down on one of our own boxes (BuckdroidChat.consume_tap)
 var _rel_scroll := false          # trackpad mode: the finger went down on the chat's message list and scrolls it
+var _touch_time := {}             # finger index -> last time (ms) a touch or drag of it arrived
+const STALE_FINGER_MS := 3000     # a remembered finger silent this long when another goes down: its lift was lost
 
 # relative mode
 var _cursor := Vector2(480, 270)   # game base coordinates
@@ -118,6 +120,13 @@ func _read_settings() -> void:
 func _input(event: InputEvent) -> void:
 	if _debug and (event is InputEventScreenTouch or event is InputEventMouseButton):
 		print("[bd-touch] in ", event)
+	if event is InputEventScreenTouch and event.canceled:
+		_reset_touch("touch canceled by the system")
+		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		_touch_time[event.index] = Time.get_ticks_msec()
+	if event is InputEventScreenTouch and event.pressed:
+		_drop_stale_touch(event.index)
 	if _voice_finger(event):
 		return
 	if (event is InputEventScreenTouch or event is InputEventScreenDrag) and _handle_look(event):
@@ -126,6 +135,64 @@ func _input(event: InputEvent) -> void:
 		_input_relative(event)
 	else:
 		_input_direct(event)
+
+
+## Lost finger lifts (tester reports: touch stopped working at random while the on-screen buttons, which do not come
+## through here, kept working). Every per-finger state here waits for that finger's lift: the remembered fingers of the
+## two-finger look-around, the chat and trackpad scrolling, the mic's held finger. Android can take a gesture away (the
+## notification shade, the back or home gesture, a call, switching apps) and the lift then never arrives: one stale
+## finger made every later single tap count as a second finger (a look-around), and after it all fingers were ignored
+## "until all are up", for good. Now: a canceled touch or the window losing focus forgets every finger, and a remembered
+## finger that has been silent for STALE_FINGER_MS when another goes down is forgotten too.
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		if not _touching.is_empty() or _look or _look_suppress or _overlay_touch or _rel_scroll or _finger_down or _voice_index >= 0:
+			_reset_touch("the game lost focus")
+
+
+func _reset_touch(why: String) -> void:
+	print("[buckdroid] touch: forgot every finger (%s)" % why)
+	if _look:
+		_end_look()
+	_touching.clear()
+	_touch_time.clear()
+	_look_suppress = false
+	_overlay_touch = false
+	_rel_scroll = false
+	if _finger_down and _press_sent:
+		_queue.append({"frames_left": 0, "event": _button(_last_pos_base(), false)})
+	_finger_down = false
+	_release_pending = null
+	if _voice_index >= 0:
+		_voice_index = -1
+		var voice := get_node_or_null(^"/root/BuckdroidVoice")
+		if voice:
+			voice.release()
+
+
+func _drop_stale_touch(new_index: int) -> void:
+	var now := Time.get_ticks_msec()
+	var stale := []
+	for i in _touching.keys():
+		if i != new_index and now - int(_touch_time.get(i, 0)) > STALE_FINGER_MS:
+			stale.append(i)
+	if _touching.has(new_index) or (_voice_index == new_index) or not stale.is_empty() 			or (new_index == 0 and (_overlay_touch or _rel_scroll)):
+		print("[buckdroid] touch: a finger's lift was lost (fingers %s, new %d); forgetting it" % [_touching.keys(), new_index])
+	for i in stale:
+		_touching.erase(i)
+		_touch_time.erase(i)
+	if _touching.is_empty():
+		_look_suppress = false
+		if _look:
+			_end_look()
+	if new_index == _voice_index:
+		_voice_index = -1
+		var voice := get_node_or_null(^"/root/BuckdroidVoice")
+		if voice:
+			voice.release()
+	if new_index == 0:                 # the first finger going down again: its earlier scroll ended without a lift
+		_overlay_touch = false
+		_rel_scroll = false
 
 
 ## A finger put down on the voice chat's mic button belongs to it until it is lifted (hold to talk), in every control

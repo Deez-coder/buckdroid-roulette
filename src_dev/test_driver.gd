@@ -267,6 +267,47 @@ func _run() -> void:
 							if is_instance_valid(l) and l.get("properties").get("is_active"):
 								l.call(&"BeginCameraLook")
 				_log("padbreak " + p[1])
+			"fingerdown":  # fingerdown <index> <x> <y>: a finger goes down and its lift is never sent (a lift Android lost)
+				var fd := InputEventScreenTouch.new()
+				fd.index = int(p[1])
+				fd.position = _to_window(Vector2(float(p[2]), float(p[3])))
+				fd.pressed = true
+				Input.parse_input_event(fd)
+				_log("fingerdown %s" % p[1])
+			"touchcancel":  # touchcancel: the system cancels the touches (Godot sends a canceled lift)
+				var tc := InputEventScreenTouch.new()
+				tc.index = 0
+				tc.canceled = true
+				tc.pressed = false
+				Input.parse_input_event(tc)
+				_log("touchcancel")
+			"menucontinue":  # menucontinue: open the in-game menu the way the "exit game" key does, close it with CONTINUE
+				for pr in get_tree().current_scene.find_children("*", "", true, false):
+					if pr.get_script() and pr.get_script().resource_path.get_file() == "MP_UserInstanceProperties.gd" and pr.get("is_active"):
+						var im = pr.get("intermediary")
+						pr.get("mouse_raycast").SetMouseRaycast(im.ingame_lobby_ui.viewing_ui)
+						im.ingame_lobby_ui.ToggleUI()
+						_log("menucontinue: menu open %s, picking %s" % [im.ingame_lobby_ui.viewing_ui, pr.get("mouse_raycast").getting_selection])
+						await get_tree().create_timer(1.0).timeout
+						im.InteractionPipe("continue button", null)
+						_log("menucontinue: menu open %s, picking %s (right after CONTINUE)" % [im.ingame_lobby_ui.viewing_ui, pr.get("mouse_raycast").getting_selection])
+			"raystate":  # raystate: the active player's mouse raycast (multiplayer) and the controller prompt buttons
+				for pr in get_tree().current_scene.find_children("*", "", true, false):
+					if pr.get_script() and pr.get_script().resource_path.get_file() == "MP_UserInstanceProperties.gd" and pr.get("is_active"):
+						var mr = pr.get("mouse_raycast")
+						var it = pr.get("interaction")
+						var fo := get_viewport().gui_get_focus_owner()
+						var stops := 0
+						var vis := 0
+						for c in pr.find_children("c button*", "Control", true, false):
+							if c.is_visible_in_tree():
+								vis += 1
+								if c.mouse_filter == Control.MOUSE_FILTER_STOP:
+									stops += 1
+						_log("raystate: overriding=%s getting=%s checking=%s mouse=%s branch=%s focus=%s cbuttons visible=%d stop=%d controller_active=%s" % [mr.get("controller_overriding"), mr.get("getting_selection"), it.get("checking") if it else "?", mr.get("mouse"), it.get("activeInteractionBranch").name if it and it.get("activeInteractionBranch") else "-", fo.name if fo else "-", vis, stops, pr.get("cursor").get("controller_active")])
+			"touchstate":  # touchstate: the touch adapter's remembered fingers and states
+				var ta := get_node_or_null(^"/root/BuckdroidTouch")
+				_log("touchstate: fingers %s look %s suppress %s overlay %s finger_down %s" % [ta._touching.keys(), ta._look, ta._look_suppress, ta._overlay_touch, ta._finger_down])
 			"voicetap":  # voicetap: a real tap on the voice chat's mic button
 				var vb: Control = get_node_or_null(^"/root/BuckdroidVoice")._button
 				await _touch(_ui_to_window(vb.get_global_rect().get_center()))

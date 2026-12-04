@@ -521,3 +521,10 @@ User decision: peer-to-peer online play by room code, local Wi-Fi play and an in
   (S24 Ultra, 1.0.6 installed over 1.0.5, internet room only): phone hosting, PC joined in 0.5 s (ping 41 ms); PC
   hosting, phone joined in 0.5 s (ping 57 ms). The S24's newer kernel never blocked anyway, so this shows the patched
   library works; Niko's phone is the real proof. Phone restored.
+- 2026-12-04 1.0.7 (versionCode 12): Niko confirmed 1.0.6 fixes his online freeze (his log: connected over the
+  internet in 1.6 s). Touch-only input loss: (1) game bug, MP menu closed with CONTINUE leaves MP_MouseRaycast picking
+  off (only the "exit game" key restores it); Niko's log shows menu open/close by tap, then 2 min of dead taps until
+  kicked. controller_guard turns picking back on when the menu is closed (test driver: menucontinue, raystate).
+  (2) touch_adapter forgot nothing on lost lifts: stale finger -> every tap a look -> "suppress until all up" forever;
+  now reset on canceled touches / focus loss and stale fingers (3 s) dropped (test driver: fingerdown, touchcancel,
+  touchstate). Both reproduced and fixed on PC; not phone-tested.

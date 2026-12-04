@@ -17,6 +17,13 @@
 ##     and checkingForInput is turned back on when no free look is running.
 ##   - A stick held when a controller is unplugged or the app is left: Godot sends no "back to centre", so the game kept
 ##     the last stick value. Centred here.
+##   - Taps and clicks dead after the in-game menu (multiplayer; tester reports: touch stopped working in a match while
+##     the on-screen buttons kept working, v1 after a revive, Niko's 1.0.6 log). The game turns its mouse picking off
+##     when the menu opens with the "exit game" key and back on only when the same key closes it
+##     (MP_UserInstanceProperties._unhandled_input); its CONTINUE button closes the menu without turning picking back on
+##     (MP_InteractionIntermediary "continue button"), so after it nothing under the pointer was ever picked. Touch
+##     players close the menu with CONTINUE. The controller path does not use mouse picking, hence "buttons work". Here:
+##     menu closed but picking off -> picking back on (SetMouseRaycast(true), what the key would have done).
 ##
 ## Find button: Select / View / Back on a controller (JOY_BUTTON_BACK, unused by the game), F on a keyboard, and FIND
 ## among the on-screen buttons (TouchPad sends the same joypad button). It makes the game highlight something usable:
@@ -113,6 +120,7 @@ func _check_stuck(dt: float) -> void:
 			_look_unheld.erase(id)
 		if look.get("looking_active"):
 			any_look = true
+		_check_picking(look.get("properties"))
 	for m in _managers:
 		if not is_instance_valid(m):
 			continue
@@ -125,6 +133,19 @@ func _check_stuck(dt: float) -> void:
 		if not any_look and m.get("checkingForInput") == false and m.get_script().resource_path.get_file() == "MP_ControllerManager.gd":
 			m.set("checkingForInput", true)
 			recoveries += 1
+
+
+func _check_picking(props) -> void:
+	if props == null or not is_instance_valid(props) or not props.get("is_active"):
+		return
+	var ray = props.get("mouse_raycast")
+	var inter = props.get("intermediary")
+	var menu = inter.get("ingame_lobby_ui") if inter else null
+	if ray == null or menu == null or menu.get("viewing_ui") or ray.get("getting_selection") != false:
+		return
+	print("[buckdroid] the game's mouse picking was still off after its menu closed; turned it back on")
+	ray.call(&"SetMouseRaycast", true)
+	recoveries += 1
 
 
 func _on_joy_connection(device: int, connected: bool) -> void:
