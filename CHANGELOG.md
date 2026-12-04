@@ -8,7 +8,10 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
 
 ## Unreleased
 
-### Fixes (1.0.7): touch stopped working in a match
+Release 1.0.6 (versionCode 13) holds the two sections below. A test build also called 1.0.6 (versionCode 11, the online
+fix only) went to one tester; the release's higher version code installs over it.
+
+### Fixes (1.0.6): touch stopped working in a match
 - **Taps work again after the in-game menu is closed with CONTINUE** (`src/input/controller_guard.gd`, `_check_picking`). *Why:* testers' taps stopped doing anything in multiplayer while the on-screen buttons kept working (v1 after a revive; Niko's 1.0.6 log: he opened the menu, closed it with a tap, and from his next turn on nothing he tapped happened until the host kicked him). A bug in the game: opening the menu with the "exit game" key turns its mouse picking off, and only the same key turns it back on; the menu's CONTINUE button closes it without that, so nothing under the pointer was picked any more. Touch players close the menu with CONTINUE; the controller path does not use mouse picking. Now picking is turned back on whenever the menu is closed and picking is still off (what the key does). Reproduced and fixed on PC.
 - **Lost finger lifts no longer freeze touch** (`src/input/touch_adapter.gd`). Every per-finger state (the remembered fingers of the two-finger look-around, chat and trackpad scrolling, the mic's held finger) waited for that finger's lift; when Android takes a gesture away (notification shade, back/home gesture, a call, switching apps) the lift never comes. One stale finger made every later tap a look-around and then all fingers were ignored for good. Now a canceled touch or the game losing focus forgets every finger, and a remembered finger silent for 3 s is forgotten when another goes down. On PC, the old code stayed stuck after a lost lift; the new one recovers on the next tap.
 

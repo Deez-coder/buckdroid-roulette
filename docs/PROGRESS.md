@@ -528,3 +528,5 @@ User decision: peer-to-peer online play by room code, local Wi-Fi play and an in
   (2) touch_adapter forgot nothing on lost lifts: stale finger -> every tap a look -> "suppress until all up" forever;
   now reset on canceled touches / focus loss and stale fingers (3 s) dropped (test driver: fingerdown, touchcancel,
   touchstate). Both reproduced and fixed on PC; not phone-tested.
+- 2026-12-04: on the user's word the release is **1.0.6** (versionCode 13), holding the online fix and the touch fixes
+  (built as 1.0.7 code 12 first; never released). Niko's test build was 1.0.6 code 11; 13 installs over it.
