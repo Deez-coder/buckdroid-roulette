@@ -8,6 +8,16 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
 
 ## Unreleased
 
+Release 1.0.7 (versionCode 14) holds the section below.
+
+### Fixes (1.0.7): "Uh... something unexpected happened!" when joining online
+*Why:* a tester (Honor AMG-AN00, Android 17, app 1.0.4) and a few others could not join. The log shows everything up to the last step working, twice in a row: room servers connected, both STUN servers found, the host answered; then "direct connection failed". The two networks allow no direct path between them (strict NAT, usual on mobile data), and the game had no other way.
+- **Relay through the room servers** (`src/net/relay_link.gd`, new; `src/net/session.gd`): if no direct path exists 8 s after the host answered, the connection goes through the room servers (the public MQTT brokers the players already met through), encrypted and authenticated with the room's keys. Numbered chunks, confirmations and repeats make it reliable and in order. A small toast tells the player. Ping is about 270 ms instead of 10-60; a match start takes a few KB. Voice is not sent this way (too much for public servers). Both sides need 1.0.7; with an older host the joiner is told to ask the host to update. A dropped relay connection keeps its seat and reconnects like a direct one.
+- **Public IPv6 addresses are offered** (`session.gd`, `_may_share`): all of the device's own addresses were held back to keep private ones private, and that included its public IPv6 address. On mobile networks (shared IPv4, own IPv6) that is often the only direct path. Private, link-local, unique-local, 6to4 and Teredo addresses are still never sent.
+- **A repeated offer or answer carries the addresses too**, and the host repeats its answer when the same offer comes again: if the host was in another app (sharing the code) when the first offer came, the repeated one had no addresses in it, and a lost answer was never sent again. Addresses that arrive before their offer or answer are kept.
+- **The time limit for connecting starts when the host answers**, not when the joiner first asks: with a host that took more than 16 s to answer, the join failed at once.
+- The log says when a message is ignored because the two devices' clocks differ by more than 2 minutes.
+
 Release 1.0.6 (versionCode 13) holds the two sections below. A test build also called 1.0.6 (versionCode 11, the online
 fix only) went to one tester; the release's higher version code installs over it.
 

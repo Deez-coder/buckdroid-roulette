@@ -530,3 +530,8 @@ User decision: peer-to-peer online play by room code, local Wi-Fi play and an in
   touchstate). Both reproduced and fixed on PC; not phone-tested.
 - 2026-12-04: on the user's word the release is **1.0.6** (versionCode 13), holding the online fix and the touch fixes
   (built as 1.0.7 code 12 first; never released). Niko's test build was 1.0.6 code 11; 13 installs over it.
+- 2026-12-17 1.0.7 (versionCode 14): joins failing with "something unexpected happened" (tester Kein, Honor AMG-AN00,
+  app 1.0.4, and others): the host answers, then no direct path. Added the relay through the room servers, public IPv6
+  candidates, addresses in repeated offers/answers, and the time limit counted from the host's answer (details:
+  docs/MULTIPLAYER.md "Relay", CHANGELOG). Tested with two PC copies only. Not verified: on a phone, on the testers'
+  networks, a whole match over the relay, 3-4 players with a mix of relayed and direct.

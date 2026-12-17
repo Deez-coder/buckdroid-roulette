@@ -270,7 +270,8 @@ public class LauncherActivity extends KitActivity {
         m.addView(slider(mp, "voice_volume", "Voice volume", 0, 200, 10, 100, "%", 1f, null));
         m.addView(text("Games are played directly between the phones (the host's phone connects everyone). As in any "
                 + "peer-to-peer game, the players at a table can see each other's internet address; nothing else about "
-                + "you is shared, and the game, chat and voice never pass through a server.", 11, DIM, false));
+                + "you is shared. If a network allows no direct connection, the game and chat go through public relay "
+                + "servers, encrypted with a key made from the lobby code; voice chat never does.", 11, DIM, false));
         content.addView(m);
     }
 

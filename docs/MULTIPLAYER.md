@@ -37,10 +37,10 @@ behind it). The game's scripts stay unchanged; the game "thinks" it is talking t
   for arm64 and added to the APK). One reliable, ordered channel for game packets (= `P2P_SEND_RELIABLE`), one for chat
   and our own control messages.
 - **Topology:** every client connects to the host only (the game's own star). All game traffic travels directly between
-  the phones; nothing passes through a server of ours or anyone else's.
+  the phones, unless no direct path exists (see "Relay" at the end, 1.0.7).
 - **Getting through routers:** ICE with public STUN servers (Google, Cloudflare). Works for most home Wi-Fi and many mobile
-  networks. Where both sides sit behind strict carrier NAT, a direct path is impossible: the app says so plainly. An
-  advanced setting accepts the player's own TURN relay; there is no relay by default.
+  networks. Where both sides sit behind strict carrier NAT, a direct path is impossible: since 1.0.7 the
+  connection then goes through the room servers ("Relay" at the end). The TURN setting planned here was never built.
 
 ### Room codes and signalling (the only part that touches third parties)
 - The host's lobby gets a **room code**: 10 characters of base32 (50 random bits), shown and copied by the game's own
@@ -74,7 +74,7 @@ behind it). The game's scripts stay unchanged; the game "thinks" it is talking t
     host learns the clients' public addresses, and the clients learn only the host's.
   - *No private network addresses leak:* in room-code play our layer removes local (host) candidates from the offer and
     answer, so a phone's home-network or carrier-internal address is never sent; only the public address that the
-    STUN server reports. Local candidates are kept only in local Wi-Fi play, where everyone is on the same network anyway.
+    STUN server reports and, since 1.0.7, the phone's public IPv6 address (often the only direct path on mobile data). Local candidates are kept only in local Wi-Fi play, where everyone is on the same network anyway.
   - *Nothing on screen:* the game and our layer never show, log or put an address in the telemetry or chat; player IDs are
     random numbers unrelated to the address.
   - *Signalling points* see the address their WebSocket comes from (as any website does), but not the offer contents,
@@ -211,3 +211,23 @@ behind it). The game's scripts stay unchanged; the game "thinks" it is talking t
   Every drop logs its reason (connection failed/closed, data channel closed, silence).
 - Test: two PC copies over the internet path, joiner's connection cut mid-match (test driver `netcut`): reconnected in
   2.0 s, 1 held message delivered, the game did not notice.
+
+## Relay through the room servers (1.0.7, 2026-12-17)
+- For networks without any direct path. The offer and answer say `"relay": 1`; if the direct connection is not open 8 s
+  after the answer (or ICE failed), the joiner closes it and sends its hello over the room; the host switches that peer
+  to the relay when the first relay message arrives. A peer that already said hello is never switched.
+- `relay_link.gd`: length-prefixed messages in one byte stream, 8 KB numbered chunks in room messages
+  (`{"t": "rl", "s", "a", "d"}`), cumulative confirmations, repeats after 1.5 s (growing to 6 s), 16 chunks in flight.
+  New chunks go through one broker (the one the other side's messages arrive through first), repeats through all.
+- Everything above it is unchanged (hello/welcome, game packets with all their checks, chat, seat holding). Heartbeat
+  5 s. No voice. The room stays open on a relayed member. A member giving up on the link says "lost" so the host holds the
+  seat at once; a kick says "bye", since there is no channel whose closing the player would notice.
+- **Security:** brokers see only encrypted messages. The key comes from the room code, so someone who has the code (a
+  player at the table, or one who was kicked) could in theory read or disturb another player's relayed messages. Direct
+  connections don't have this limit. Accepted for a game among invited friends.
+- **Load on the public brokers:** measured on PC, 25 messages / 2-5 KB for lobby + match start, then a heartbeat every
+  5 s and a few hundred bytes per action.
+- **Tests** (two PC copies, internet room only): `--bd-net-no-direct` on both (no candidates at all): lobby, match,
+  cut and reconnect in 0.8 s, leaving. `--bd-net-lose-first` on both: connects through the repeated offer and answer.
+  New with old (1.0.6) both ways: direct works; without a direct path the joiner gets the "update" message. Link test with
+  30% loss, 20% repeats and reordering: all messages in order.

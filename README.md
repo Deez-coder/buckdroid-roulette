@@ -38,6 +38,9 @@ Vulkan.
 - The game's own multiplayer mode works without Steam. Host a table, share the short lobby code (12 characters, like `7K3Q-M9XD-2PHT`), and the others paste or type it in. On the same Wi-Fi, lobbies are also found
   automatically.
 - Players connect directly to each other (peer-to-peer, encrypted). There's no game server, and no account is needed.
+- If a network allows no direct connection (common on mobile data), the game's messages go through public relay
+  servers instead, encrypted with a key made from the lobby code. It's slower, but fine for a turn-based game. Voice
+  chat needs a direct connection. Both players need version 1.0.7 or newer for this.
 - Short connection drops reconnect on their own; a player's seat is held for 20 seconds.
 - In-game chat in the lobby and during a match, with your own nickname (set in the launcher). Chat can be turned off.
 - Voice chat: tap the mic button to switch your mic on or off, or hold it to talk (your choice in the launcher). A mic

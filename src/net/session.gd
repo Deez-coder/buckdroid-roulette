@@ -11,7 +11,9 @@ extends Node
 ##   - internet: the lobby ID is the room code; both sides meet through public brokers with encrypted, authenticated
 ##     messages (room_signal.gd). Local network addresses are left out of what is sent this way, and public STUN servers
 ##     help the direct connection through routers.
-## Then everything runs over the WebRTC data channel, directly between the phones.
+## Then everything runs over the WebRTC data channel, directly between the phones. If the networks allow no direct path
+## (strict NAT on both sides), the same messages go through the room servers instead, encrypted (relay_link.gd); voice
+## does not, it would be too much for public servers.
 ##
 ## Wire format on the data channel: one byte message type, then
 ##   MSG_CTL   var_to_bytes(Dictionary) (objects never decoded): hello, welcome, deny, joined, left, data, ping, pong
@@ -54,7 +56,11 @@ const OFFER_RETRY := 4.0
 const REJOIN_GRACE := 20.0        # a dropped connection gets this long to come back before the game hears "left"
 const MAX_QUEUE := 512            # game messages held for a member while its connection comes back
 const ROOM_JOIN_TIMEOUT := 30.0   # the host may be in another app for a moment (sharing the code); Android pauses it
+const RELAY_AFTER := 8.0          # no direct path this long after the host answered: go through the room servers
+const RELAY_JOIN_TIMEOUT := 15.0  # the host's welcome must arrive over the relay within this
+const RELAY_HEARTBEAT := 5.0
 const RoomSignal := preload("res://buckdroid/net/room_signal.gd")
+const RelayLink := preload("res://buckdroid/net/relay_link.gd")
 
 # Steam enum values (the same as steam_stub.gd)
 const ENTER_SUCCESS := 1
@@ -106,6 +112,10 @@ var _join_peer: Peer
 var _next_key := 1
 var _direct_host := ""            # dev and tests: --bd-net-host=ip:port skips discovery
 var _no_lan := false              # tests: --bd-net-no-lan forces the internet path
+var _no_direct := false           # tests: --bd-net-no-direct acts like a network without any direct path
+var _lose_first := false          # tests: --bd-net-lose-first drops the first offer or answer and its candidates
+var _relayed := false             # member: this lobby needed the relay (a reconnect goes straight to it)
+var _early := {}                  # room: candidates that arrived before their offer or answer, by session ID
 var _kicked: Array[int] = []
 var _room: RefCounted             # RoomSignal while hosting (new members) or joining (until welcomed)
 var _held := {}                   # host: member ID -> {since, queue} for members whose connection dropped
@@ -134,6 +144,9 @@ class Peer:
 	var voice := false            # the other side understands voice
 	var voice_window := 0.0
 	var voice_packets := 0
+	var link: RefCounted          # RelayLink: the room servers carry this connection, pc is closed
+	var relay_ok := false         # the other side's version can use the relay
+	var cands := PackedStringArray()   # our candidates so far, repeated with a repeated offer or answer
 
 
 func _ready() -> void:
@@ -155,6 +168,10 @@ func _ready() -> void:
 			_direct_host = arg.trim_prefix("--bd-net-host=")
 		elif arg == "--bd-net-no-lan":
 			_no_lan = true
+		elif arg == "--bd-net-no-direct":
+			_no_direct = true
+		elif arg == "--bd-net-lose-first":
+			_lose_first = true
 	var vf := FileAccess.open("res://buckdroid/versions.json", FileAccess.READ)
 	if vf:
 		var v = JSON.parse_string(vf.get_as_text())
@@ -252,6 +269,7 @@ func join_lobby(id: int) -> void:
 		lobby_joined.emit.call_deferred(id, ENTER_ERROR)
 		return
 	_joining = id
+	_relayed = false
 	_join_started = _now()
 	print("[buckdroid] joining a lobby (local network and internet room)")
 	_resolve_stun()
@@ -605,21 +623,60 @@ func _signal(p: Peer, msg: Dictionary) -> void:
 	if p.tcp and p.tcp.get_status() == StreamPeerTCP.STATUS_CONNECTED:
 		p.tcp.put_var(msg)
 	elif p.via_room and _room:
-		if msg.get("t") == "cand" and " typ host" in str(msg.get("name", "")):
-			return                       # never send this device's local network addresses over the internet
+		if msg.get("t") == "cand":
+			if _no_direct or not _may_share(str(msg.get("name", ""))):
+				return                   # never send this device's local network addresses over the internet
+			p.cands.append(str(msg.name))
 		if msg.get("t") == "sdp":
 			msg = msg.duplicate()
-			msg["sdp"] = _strip_host_candidates(str(msg.sdp))
-			if msg.get("type") == "offer":
-				p.set_meta("offer", msg)
-				p.set_meta("offer_at", _now())
-		_room.send(p.room_sid, msg)
+			msg["sdp"] = _strip_private_candidates(str(msg.sdp))
+			msg["relay"] = 1             # this version can fall back to the relay
+			p.set_meta("sdp", msg)
+			p.set_meta("sdp_at", _now())
+		if not _lose_first:
+			_room.send(p.room_sid, msg)
 
 
-static func _strip_host_candidates(sdp: String) -> String:
+## Sends the offer or answer again, now with every candidate found since: the first one, and the candidates that
+## followed it, may have gone out before the other side was listening (the host in another app, sharing the code).
+func _resend_sdp(p: Peer) -> void:
+	if not p.has_meta("sdp") or _now() - float(p.get_meta("sdp_at")) < OFFER_RETRY * 0.5:
+		return
+	p.set_meta("sdp_at", _now())
+	var msg: Dictionary = p.get_meta("sdp").duplicate()
+	var sdp := str(msg.sdp)
+	if not sdp.ends_with("\n"):
+		sdp += "\r\n"
+	for c in p.cands:
+		var line := "a=" + c.trim_prefix("a=").strip_edges()
+		if not line in sdp:
+			sdp += line + "\r\n"
+	msg["sdp"] = sdp
+	_room.send(p.room_sid, msg)
+
+
+## Whether a candidate may leave this network. Addresses of this device ("typ host") stay private, except a public IPv6
+## address: like the public IPv4 address from the STUN server it is what any server on the internet sees, and on mobile
+## networks (shared IPv4, own IPv6) it is often the only direct path.
+static func _may_share(cand: String) -> bool:
+	if not " typ host" in cand:
+		return true
+	var f := cand.strip_edges().split(" ", false)
+	if f.size() < 5 or not ":" in f[4]:
+		return false
+	var parts := f[4].split(":")
+	if parts[0].length() != 4 or not parts[0].is_valid_hex_number():
+		return false
+	var first := parts[0].hex_to_int()
+	if first == 0x2002 or (first == 0x2001 and parts[1] in ["", "0", "0000"]):
+		return false                     # 6to4 and Teredo: tunnels made from the IPv4 address
+	return first >= 0x2000 and first <= 0x3FFF
+
+
+func _strip_private_candidates(sdp: String) -> String:
 	var out := PackedStringArray()
 	for line in sdp.split("\n"):
-		if line.begins_with("a=candidate:") and " typ host" in line:
+		if line.begins_with("a=candidate:") and (_no_direct or not _may_share(line)):
 			continue
 		out.append(line)
 	return "\n".join(out)
@@ -675,6 +732,7 @@ func _stun_urls() -> Array:
 func _start_room(id: int) -> void:
 	if _room:
 		_room.stop()
+	_early.clear()
 	_room = RoomSignal.new(str(id))
 	_room.message.connect(_on_room)
 	_room.start()
@@ -696,9 +754,8 @@ func _poll_room_join() -> void:
 		print("[buckdroid] room: asking the host to connect (%d room servers)" % _room.connected_count())
 		return
 	var jp := _join_peer
-	if jp.via_room and not jp.open and jp.room_sid == "" and jp.has_meta("offer") and _now() - float(jp.get_meta("offer_at")) > OFFER_RETRY:
-		jp.set_meta("offer_at", _now())
-		_room.send("", jp.get_meta("offer"))
+	if jp.via_room and not jp.open and jp.room_sid == "" and jp.has_meta("sdp") and _now() - float(jp.get_meta("sdp_at")) > OFFER_RETRY:
+		_resend_sdp(jp)
 
 
 func _on_room(from: String, m: Dictionary) -> void:
@@ -707,6 +764,18 @@ func _on_room(from: String, m: Dictionary) -> void:
 	for q in _peers.values():
 		if q.via_room and q.room_sid == from:
 			p = q
+	if t == "rl":
+		if p != null and p.link == null and is_host and p.id == 0:
+			_start_relay(p)             # the joiner found no direct path
+		if p != null and p.link != null:
+			p.link.receive(m)
+		return
+	if t == "cand" and (p == null or (not is_host and p.room_sid == "")):
+		if not _early.has(from) and _early.size() < 16:
+			_early[from] = []
+		if _early.has(from) and _early[from].size() < 16:
+			_early[from].append(m)
+		return
 	if is_host:
 		if p == null:
 			if not _stun_done():
@@ -718,9 +787,14 @@ func _on_room(from: String, m: Dictionary) -> void:
 			p.key = _next_key
 			_next_key += 1
 			p.room_sid = from
+			p.relay_ok = int(m.get("relay", 0)) == 1
 			_peers[p.key] = p
 			p.pc.set_remote_description("offer", str(m.get("sdp", "")))
+			_add_early(p)
 			print("[buckdroid] room: a player is connecting")
+			return
+		if t == "sdp" and not p.open:
+			_resend_sdp(p)              # the same offer again: our answer got lost
 			return
 	else:
 		var jp := _join_peer
@@ -730,15 +804,78 @@ func _on_room(from: String, m: Dictionary) -> void:
 			if t != "sdp" or str(m.get("type", "")) != "answer":
 				return
 			jp.room_sid = from          # the host
+			jp.relay_ok = int(m.get("relay", 0)) == 1
+			jp.started = _now()         # the time limit counts from here, not from the first time we asked
 			jp.pc.set_remote_description("answer", str(m.get("sdp", "")))
+			_add_early(jp)
 			print("[buckdroid] room: the host answered, connecting directly")
 			return
 		p = jp
-	if p and t == "cand":
+	if p and t == "cand" and p.link == null:
 		p.pc.add_ice_candidate(str(m.get("media", "")), int(m.get("index", 0)), str(m.get("name", "")))
 
 
+func _add_early(p: Peer) -> void:
+	for m in _early.get(p.room_sid, []):
+		p.pc.add_ice_candidate(str(m.get("media", "")), int(m.get("index", 0)), str(m.get("name", "")))
+	_early.erase(p.room_sid)
+
+
+# --- relay: the connection goes through the room servers ----------------------------------------------------------------
+func _start_relay(p: Peer) -> void:
+	p.link = RelayLink.new(_room, p.room_sid)
+	p.pc.close()
+	p.open = true
+	p.voice = false
+	p.started = _now()
+	p.last_heard = _now()
+	print("[buckdroid] no direct path, connecting through the room servers")
+
+
+func _poll_relay(p: Peer) -> void:
+	p.link.poll()
+	for raw in p.link.take():
+		if not _rate_ok(p, raw.size()):
+			_drop(p, true, "sends too much")
+			return
+		_receive(p, raw)
+		if _peers.get(p.key) != p:
+			return
+	var now := _now()
+	if p.link.broken != "":
+		_drop(p, false, p.link.broken)
+		return
+	if now - p.last_heard > (PEER_TIMEOUT if p.id != 0 else RELAY_JOIN_TIMEOUT):
+		if not is_host and _joining != 0 and not _rejoining:
+			print("[buckdroid] the room servers did not carry the connection either")
+			_join_failed(p, "Could not connect to the host. Try again, or another network.")
+		else:
+			_drop(p, false, "silent for %d s" % int(now - p.last_heard))
+		return
+	if not p.has_meta("hb") or now - float(p.get_meta("hb")) > RELAY_HEARTBEAT:
+		p.set_meta("hb", now)
+		_send_ctl(p, {"t": "ping", "ms": Time.get_ticks_msec()})
+
+
+func _say_hello(p: Peer) -> void:
+	_send_ctl(p, {"t": "hello", "proto": PROTOCOL, "ver": game_version, "id": my_id, "name": my_name, "voice": 1})
+
+
+func _join_failed(p: Peer, text: String) -> void:
+	var id := _joining
+	_joining = 0
+	_close_peer(p, false)
+	_peers.erase(0)
+	_join_peer = null
+	if p.via_room:
+		_toast(text)
+	lobby_joined.emit(id, ENTER_ERROR)
+
+
 func _poll_peer(p: Peer) -> void:
+	if p.link != null:
+		_poll_relay(p)
+		return
 	if p.tcp:
 		p.tcp.poll()
 		var st := p.tcp.get_status()
@@ -766,9 +903,13 @@ func _poll_peer(p: Peer) -> void:
 			print("[buckdroid] connected %s in %.1f s" % ["over the internet" if p.via_room else "on the local network",
 					_now() - p.started])
 			if not is_host:
-				_send_ctl(p, {"t": "hello", "proto": PROTOCOL, "ver": game_version, "id": my_id, "name": my_name,
-						"voice": 1})
-		elif _now() - p.started > (JOIN_TIMEOUT * 2 if p.via_room else JOIN_TIMEOUT):
+				_say_hello(p)
+		elif not is_host and p.relay_ok and p.room_sid != "" and (_now() - p.started > RELAY_AFTER
+				or (_rejoining and _relayed) or p.pc.get_connection_state() == WebRTCPeerConnection.STATE_FAILED):
+			_relayed = true
+			_start_relay(p)
+			_say_hello(p)
+		elif _now() - p.started > (JOIN_TIMEOUT * (3 if p.relay_ok else 2) if p.via_room else JOIN_TIMEOUT):
 			if not (p.via_room and p.room_sid == "" and not is_host):
 				print("[buckdroid] direct connection failed (%s, connection state %d, gathering state %d)" % [
 						"internet" if p.via_room else "local network", p.pc.get_connection_state(),
@@ -781,15 +922,8 @@ func _poll_peer(p: Peer) -> void:
 					_peers.erase(0)
 					_join_peer = null
 					return
-				var id := _joining
-				_joining = 0
-				_close_peer(p, false)
-				_peers.erase(0)
-				_join_peer = null
-				if p.via_room:
-					# The host answered but no direct path got through (strict routers on both sides).
-					_toast("Could not connect directly to the host. Try the same Wi-Fi, or another network.")
-				lobby_joined.emit(id, ENTER_ERROR)
+				# The host answered, no direct path got through, and its version is too old for the relay.
+				_join_failed(p, "Could not connect. Ask the host to update Buckdroid Roulette, or use the same Wi-Fi.")
 			else:
 				_close_peer(p, false)
 				_peers.erase(p.key)
@@ -908,13 +1042,16 @@ func _on_ctl(p: Peer, m: Dictionary) -> void:
 		p.set_meta("bye", true)
 		_drop(p, false, "left")
 		return
+	if t == "lost" and is_host and p.link:
+		_drop(p, false, "its relay connection was lost")
+		return
 	if is_host:
 		if t == "hello" and p.id == 0 and _held.has(int(m.get("id", 0))):
 			# A member whose connection dropped is back: same seat, and what was held for it goes out now.
 			var rid := int(m.get("id", 0))
 			p.id = rid
 			p.name = member_name(rid)
-			p.voice = int(m.get("voice", 0)) == 1
+			p.voice = int(m.get("voice", 0)) == 1 and p.link == null
 			_send_ctl(p, {"t": "welcome", "lobby": lobby_id, "owner": my_id, "members": members, "data": lobby_data,
 					"limit": member_limit, "rejoin": true, "voice": 1})
 			for msg in _held[rid].queue:
@@ -940,7 +1077,7 @@ func _on_ctl(p: Peer, m: Dictionary) -> void:
 				return
 			p.id = id
 			p.name = _clean_name(str(m.get("name", "")))
-			p.voice = int(m.get("voice", 0)) == 1
+			p.voice = int(m.get("voice", 0)) == 1 and p.link == null
 			members.append({"id": id, "name": p.name})
 			_send_ctl(p, {"t": "welcome", "lobby": lobby_id, "owner": my_id, "members": members, "data": lobby_data,
 					"limit": member_limit, "voice": 1})
@@ -952,7 +1089,7 @@ func _on_ctl(p: Peer, m: Dictionary) -> void:
 	# member side
 	match t:
 		"welcome":
-			p.voice = int(m.get("voice", 0)) == 1
+			p.voice = int(m.get("voice", 0)) == 1 and p.link == null
 			if _rejoining:
 				_finish_rejoin(p, m)
 				return
@@ -972,7 +1109,10 @@ func _on_ctl(p: Peer, m: Dictionary) -> void:
 					lobby_data[str(k)] = str(d[k])
 			p.id = owner_id
 			p.name = member_name(owner_id)
-			if _room:
+			if p.link != null:
+				print("[buckdroid] connected through the room servers in %.1f s" % (_now() - p.started))
+				_toast("Connected through a relay. Voice chat is off for you in this lobby.")
+			elif _room:
 				_room.stop()
 				_room = null
 			lobby_joined.emit(lobby_id, ENTER_SUCCESS)
@@ -1005,6 +1145,10 @@ func _on_ctl(p: Peer, m: Dictionary) -> void:
 func _drop(p: Peer, kicked: bool, why := "") -> void:
 	var id := p.id
 	var on_purpose := kicked or p.has_meta("bye")
+	if kicked and p.link:
+		_send_ctl(p, {"t": "bye"})       # a closed direct connection tells the player; a relay has to say it
+	if p.link and not is_host and not on_purpose:
+		_send_ctl(p, {"t": "lost"})      # the host holds the seat at once instead of waiting out the silence
 	_close_peer(p, false)
 	_peers.erase(p.key)
 	if is_host:
@@ -1071,7 +1215,7 @@ func _finish_rejoin(p: Peer, m: Dictionary) -> void:
 	p.name = member_name(owner_id)
 	_joining = 0
 	_rejoining = false
-	if _room:
+	if _room and p.link == null:
 		_room.stop()
 		_room = null
 	print("[buckdroid] reconnected to the host (%d held messages)" % _outq.size())
@@ -1091,11 +1235,19 @@ func _close_peer(p: Peer, _rude: bool) -> void:
 	if p.tcp:
 		p.tcp.disconnect_from_host()
 		p.tcp = null
+	if p.link:
+		p.link.flush()                   # a goodbye or a refusal still goes out
+		print("[buckdroid] relay closed: %d messages, %d KB sent, %d repeated" % [p.link.sent_messages,
+				p.link.sent_bytes / 1024, p.link.resent])
+		p.link = null
+		p.open = false
 	if p.pc:
 		p.pc.close()
 
 
 func _send(p: Peer, msg: PackedByteArray) -> bool:
+	if p.link:
+		return p.link.put(msg)
 	return p.open and p.ch.get_ready_state() == WebRTCDataChannel.STATE_OPEN and p.ch.put_packet(msg) == OK
 
 

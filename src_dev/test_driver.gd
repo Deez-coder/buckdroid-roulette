@@ -416,7 +416,10 @@ func _run() -> void:
 				var netc := get_node_or_null(^"/root/BuckdroidNet")
 				if netc:
 					for pp in netc._peers.values():
-						pp.pc.close()
+						if pp.link:
+							net_cut_link(netc, pp)
+						else:
+							pp.pc.close()
 					_log("netcut: closed %d connections" % netc._peers.size())
 			"net":  # net: log the multiplayer state
 				var net := get_node_or_null(^"/root/BuckdroidNet")
@@ -1390,3 +1393,8 @@ func _find_by_script(n: Node, script_file: String) -> Node:
 
 func _log(msg: String) -> void:
 	print("[bd-test] ", msg)
+
+
+## The relay link gives up, as after too long a silence.
+func net_cut_link(net: Node, peer) -> void:
+	net._drop(peer, false, "cut by the test")

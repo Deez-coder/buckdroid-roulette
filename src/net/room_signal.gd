@@ -14,8 +14,8 @@ extends RefCounted
 ## The JSON carries the sender's session ID, the receiver's (or "" for everyone), a type, a time stamp and a random
 ## nonce; messages older than 2 minutes or seen before are dropped (no replays).
 ##
-## Only the WebRTC offers, answers and connection candidates travel this way; the game itself then runs over the direct
-## WebRTC connection, which is encrypted on its own (DTLS), and whose certificate fingerprints come from these
+## Only the WebRTC offers, answers and connection candidates travel this way, plus the game itself for a player whose
+## network allows no direct connection (relay_link.gd). Otherwise the game runs over the direct WebRTC connection, which is encrypted on its own (DTLS), and whose certificate fingerprints come from these
 ## authenticated messages, so nobody without the code can sit in the middle.
 
 signal message(from: String, msg: Dictionary)
@@ -37,6 +37,9 @@ var _enc_key: PackedByteArray
 var _mac_key: PackedByteArray
 var _conns: Array = []            # [{ws, state, buf, last_ping}]
 var _seen := {}                   # nonce -> time
+var _seen_cleaned := 0.0
+var _first_via := {}              # session ID -> the connection its messages arrive through first
+var _clock_warned := false
 var _crypto := Crypto.new()
 
 
@@ -78,9 +81,11 @@ func _open_ws(url: String, ipv4: String) -> WebSocketPeer:
 func stop() -> void:
 	for c in _conns:
 		c.ws.close()
+		c.state = -1
 		if c.get("rid", -1) >= 0:
 			IP.erase_resolve_item(c.rid)
 	_conns.clear()
+	_first_via.clear()
 
 
 func connected_count() -> int:
@@ -91,8 +96,9 @@ func connected_count() -> int:
 	return n
 
 
-## Sends to one session ID, or to everyone in the room with to = "".
-func send(to: String, msg: Dictionary) -> void:
+## Sends to one session ID, or to everyone in the room with to = "". one_server: only through the server the receiver's
+## own messages arrive from first (relayed game traffic; whoever sends that repeats what gets lost).
+func send(to: String, msg: Dictionary, one_server := false) -> void:
 	msg = msg.duplicate()
 	msg["from"] = session_id
 	msg["to"] = to
@@ -100,6 +106,9 @@ func send(to: String, msg: Dictionary) -> void:
 	msg["n"] = _crypto.generate_random_bytes(12).hex_encode()
 	var packet := _seal(JSON.stringify(msg).to_utf8_buffer())
 	var pub := _publish_packet(topic, packet)
+	if one_server and _first_via.has(to) and _first_via[to].state == 2:
+		_first_via[to].ws.put_packet(pub)
+		return
 	for c in _conns:
 		if c.state == 2:
 			c.ws.put_packet(pub)
@@ -167,6 +176,9 @@ func poll() -> void:
 			c.v4 = not c.v4
 			c.state = -1
 			c.retry_at = now + minf(20.0, 2.0 * pow(2.0, mini(c.fails - 1, 4)))
+	if now - _seen_cleaned < 5.0:
+		return
+	_seen_cleaned = now
 	var old := []
 	for n in _seen:
 		if now - _seen[n] > MAX_AGE * 2:
@@ -245,11 +257,11 @@ func _parse(c: Dictionary) -> void:
 				if body.size() < off:
 					continue
 				if body.slice(2, 2 + tl).get_string_from_utf8() == topic:
-					_receive(body.slice(off))
+					_receive(body.slice(off), c)
 	c.buf = b
 
 
-func _receive(packet: PackedByteArray) -> void:
+func _receive(packet: PackedByteArray, c: Dictionary) -> void:
 	if packet.size() > MAX_MESSAGE or packet.size() < 32 + 16 + 16:
 		return
 	var plain := _open(packet)
@@ -263,11 +275,16 @@ func _receive(packet: PackedByteArray) -> void:
 	var nonce := str(m.get("n", ""))
 	if from == "" or from == session_id or nonce == "" or _seen.has(nonce):
 		return
-	if absf(Time.get_unix_time_from_system() - float(m.get("ts", 0))) > MAX_AGE:
+	var age := Time.get_unix_time_from_system() - float(m.get("ts", 0))
+	if absf(age) > MAX_AGE:
+		if not _clock_warned:
+			_clock_warned = true
+			print("[buckdroid] room: ignored a message %d s off this device's clock (old, or one clock is wrong)" % int(age))
 		return
 	if to != "" and to != session_id:
 		return
 	_seen[nonce] = Time.get_ticks_msec() / 1000.0
+	_first_via[from] = c
 	message.emit(from, m)
 
 
