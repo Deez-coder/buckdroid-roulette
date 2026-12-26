@@ -18,6 +18,10 @@
       "script": "net/session.gd"
     },
     {
+      "name": "BuckdroidMatchGuard",
+      "script": "net/match_guard.gd"
+    },
+    {
       "name": "Steam",
       "script": "platform/steam_stub.gd"
     },

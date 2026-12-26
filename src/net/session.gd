@@ -388,6 +388,11 @@ func read_packet() -> Dictionary:
 	return {"data": item[1], "steam_id_remote": item[0], "size": item[1].size()}
 
 
+## Host: hands a member's packet to the game, which reads it with readP2PPacket.
+func deliver_game(sender: int, data: PackedByteArray) -> void:
+	_inbox.append([sender, data, Engine.get_process_frames()])
+
+
 ## Round trip to the other players in ms (the slowest connection), -1 when not measured yet.
 func ping_ms() -> int:
 	var worst := -1.0
@@ -997,7 +1002,9 @@ func _receive(p: Peer, raw: PackedByteArray) -> void:
 				if sender != p.id:
 					return                  # members can only speak for themselves
 				if target == my_id:
-					_inbox.append([sender, data, Engine.get_process_frames()])
+					var guard := get_node_or_null(^"/root/BuckdroidMatchGuard")
+					if guard == null or not guard.keep(sender, data):   # (kept: a request the match isn't ready for yet)
+						deliver_game(sender, data)
 				else:
 					_send_to_member(target, raw)   # forwarded unchanged: the target sees the real sender
 			else:

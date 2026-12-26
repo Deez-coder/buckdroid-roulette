@@ -291,6 +291,65 @@ func _run() -> void:
 						await get_tree().create_timer(1.0).timeout
 						im.InteractionPipe("continue button", null)
 						_log("menucontinue: menu open %s, picking %s (right after CONTINUE)" % [im.ingame_lobby_ui.viewing_ui, pr.get("mouse_raycast").getting_selection])
+			"mpgrab":  # mpgrab: wait for this player's item grabbing (up to 120 s) and take and place every item
+				await _mp_grab()
+			"mpturn":  # mpturn <self|any>: wait (up to 60 s) until this player (or anyone) can act on their turn
+				await _mp_wait(func() -> bool: return _mp_can_act(p[1] == "self"), 60.0, "turn of " + p[1])
+			"mppass":  # mppass other: host only, give the turn to the other player
+				_find_by_script(get_tree().root, "MP_RoundManager.gd").MainRoutine_PassTurn(_mp_player(false).socket_number)
+			"mpspawn":  # mpspawn <self|other> <item id>: put an item on that player's side (run it in every copy)
+				var pr = _mp_player(p[1] == "self")
+				for g in range(7, -1, -1):
+					if pr.user_inventory[g] == {}:
+						pr.item_manager.Debug_SpawnItemSeparately(int(p[2]), g)
+						pr.user_inventory[g] = {"item_id": int(p[2]), "item_local_grid_index": g}
+						_log("mpspawn: item %s at %d for socket %d" % [p[2], g, pr.socket_number])
+						break
+			"mpitemgun":  # mpitemgun <item id>: use that item, then pick up the shotgun in the very frame the game allows it
+				await _mp_item_gun(int(p[1]))
+			"mpstall":  # mpstall <pickup|grab>: do what the game does when it asks the host, without asking (a lost request)
+				await _mp_wait(func() -> bool: return _mp_player(true) != null, 120.0, "the match")
+				var pr = _mp_player(true)
+				if p[1] == "pickup":
+					pr.permissions.SetMainPermission(false)
+				else:
+					await _mp_wait(func() -> bool: return pr.is_grabbing_items and pr.item_manager.intbranch_intake.interactionAllowed, 120.0, "grabbing")
+					pr.item_manager.SetIntakeCollider(false)
+				_log("mpstall: %s" % p[1])
+			"mpice":  # mpice: show the game's rare "ice machine" (1 match in 2001) and log where it stands from the camera
+				var ev := _find_by_script(get_tree().root, "MP_EnvironmentalEvent.gd")
+				ev.ShowIceMachine()
+				var cam := get_viewport().get_camera_3d()
+				var at: Vector3 = ev.speaker_ice_machine.global_position
+				_log("mpice: at %s, camera %s, in view %s, screen %s" % [at, cam.global_position, cam.is_position_in_frustum(at), cam.unproject_position(at)])
+			"mpiceview":  # mpiceview <shot name>: a temporary camera at the player's eyes turned to the ice machine
+				var ev := _find_by_script(get_tree().root, "MP_EnvironmentalEvent.gd")
+				var old := get_viewport().get_camera_3d()
+				var c := Camera3D.new()
+				c.fov = old.fov
+				old.get_parent().add_child(c)
+				c.global_position = old.global_position
+				c.look_at(ev.speaker_ice_machine.global_position)
+				c.make_current()
+				await get_tree().create_timer(1.0).timeout
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png(_out.path_join(p[1] + ".png"))
+				c.queue_free()
+				old.make_current()
+			"mphitch":  # mphitch <ms>: one freeze of that length while the other player is using an item (a phone stutter)
+				await _mp_wait(func() -> bool: return _mp_player(false).is_interacting_with_item, 60.0, "other using an item")
+				await get_tree().create_timer(1.0).timeout
+				OS.delay_msec(int(p[1]))
+				_log("mphitch: froze for %s ms" % p[1])
+			"mpplay":  # mpplay <seconds>: play by itself: take items, use some, shoot someone (false alarms of the match guard)
+				await _mp_play(float(p[1]))
+			"mpstate":  # mpstate: what this player may do right now
+				var pr = _mp_player(true)
+				if pr == null:
+					_log("mpstate: not in a match")
+					continue
+				_log("mpstate: turn %s cursor %s holding gun %s grabbing %s intake %s gun %s" % [pr.has_turn, pr.cursor.cursor_visible,
+						pr.is_holding_shotgun, pr.is_grabbing_items, pr.item_manager.intbranch_intake.interactionAllowed, pr.intermediary.intbranch_shotgun.interactionAllowed])
 			"raystate":  # raystate: the active player's mouse raycast (multiplayer) and the controller prompt buttons
 				for pr in get_tree().current_scene.find_children("*", "", true, false):
 					if pr.get_script() and pr.get_script().resource_path.get_file() == "MP_UserInstanceProperties.gd" and pr.get("is_active"):
@@ -1398,3 +1457,121 @@ func _log(msg: String) -> void:
 ## The relay link gives up, as after too long a silence.
 func net_cut_link(net: Node, peer) -> void:
 	net._drop(peer, false, "cut by the test")
+
+
+# --- multiplayer match helpers ---------------------------------------------------------------------------------------
+func _mp_player(me: bool):
+	var h := _find_by_script(get_tree().root, "MP_UserInstanceHandler.gd")
+	if h:
+		for pr in h.instance_property_array:
+			if is_instance_valid(pr) and pr.is_active == me:
+				return pr
+	return null
+
+
+func _mp_can_act(me: bool) -> bool:
+	var pr = _mp_player(true)
+	if pr == null:
+		return false
+	if not me and _mp_player(false) != null and _mp_player(false).has_turn:
+		return true
+	return pr.has_turn and pr.cursor.cursor_visible and pr.intermediary.intbranch_shotgun.interactionAllowed
+
+
+func _mp_wait(cond: Callable, limit: float, what: String) -> bool:
+	var t := Time.get_ticks_msec()
+	while not cond.call():
+		if Time.get_ticks_msec() - t > limit * 1000.0:
+			_log("mp: TIMEOUT waiting for " + what)
+			return false
+		await get_tree().process_frame
+	_log("mp: %s after %.2f s" % [what, (Time.get_ticks_msec() - t) / 1000.0])
+	return true
+
+
+func _mp_grab() -> void:
+	if not await _mp_wait(func() -> bool: return _mp_player(true) != null and _mp_player(true).is_grabbing_items, 120.0, "item grabbing"):
+		return
+	var pr = _mp_player(true)
+	var t := Time.get_ticks_msec()
+	while is_instance_valid(pr) and pr.is_grabbing_items:
+		if Time.get_ticks_msec() - t > 60000:
+			_log("mp: TIMEOUT grabbing")
+			return
+		if pr.item_manager.intbranch_intake.interactionAllowed:
+			pr.item_manager.GrabItemRequest()
+		else:
+			for g in 8:
+				if pr.item_manager.intbranch_grid_colliders[g].interactionAllowed:
+					pr.item_manager.PlaceItemRequest(g)
+					break
+		await get_tree().process_frame
+		if not pr.item_manager.bp_item_distribution.visible and Time.get_ticks_msec() - t > 3000:
+			break                    # (is_grabbing_items stays true on the player itself after the last item)
+	_log("mp: items taken")
+
+
+func _mp_item_gun(item: int) -> void:
+	var pr = _mp_player(true)
+	var node: Node3D = null
+	for g in 8:
+		if pr.user_inventory[g] != {} and pr.user_inventory[g].item_id == item:
+			node = pr.user_inventory_instance_array[g]
+	if node == null:
+		_log("mpitemgun: no item %d" % item)
+		return
+	pr.item_interaction.InteractWithItemRequest(node, false)
+	await _mp_wait(func() -> bool: return pr.is_interacting_with_item, 10.0, "item in use")
+	if not await _mp_wait(func() -> bool: return _mp_can_act(true), 30.0, "item %d done" % item):
+		return
+	pr.shotgun.PickupShotgun()
+	if await _mp_wait(func() -> bool: return pr.is_holding_shotgun, 25.0, "shotgun in hand"):
+		_log("mpitemgun: OK item %d" % item)
+	else:
+		_log("mpitemgun: STUCK item %d" % item)
+
+
+func _mp_play(seconds: float) -> void:
+	var t := Time.get_ticks_msec()
+	var shots := 0
+	var items := 0
+	var grabs := 0
+	while Time.get_ticks_msec() - t < seconds * 1000.0:
+		await get_tree().create_timer(0.3).timeout
+		var pr = _mp_player(true)
+		if pr == null or pr.health_current <= 0:
+			continue
+		if pr.is_grabbing_items and pr.item_manager.bp_item_distribution.visible:
+			if pr.item_manager.intbranch_intake.interactionAllowed:
+				pr.item_manager.GrabItemRequest()
+				grabs += 1
+			else:
+				for g in 8:
+					if pr.item_manager.intbranch_grid_colliders[g].interactionAllowed:
+						pr.item_manager.PlaceItemRequest(g)
+						break
+			continue
+		if not pr.has_turn or not pr.cursor.cursor_visible:
+			continue
+		if pr.is_holding_shotgun:
+			var alive := []
+			for other in pr.intermediary.instance_handler.instance_property_array:
+				if other.health_current > 0:
+					alive.append(other.socket_number)
+			pr.shotgun.Shoot(null, alive.pick_random())
+			shots += 1
+			continue
+		if not pr.intermediary.intbranch_shotgun.interactionAllowed:
+			continue
+		var usable := []
+		for node in pr.user_inventory_instance_array:
+			if node != null and is_instance_valid(node):
+				var ib = node.get_child(1)
+				if ib.interactionAllowed and not ib.interactionInvalid and not (ib.item_id in [3, 8]):   # (jammer, adrenaline: second step)
+					usable.append(node)
+		if not usable.is_empty() and randf() < 0.6:
+			pr.item_interaction.InteractWithItemRequest(usable.pick_random(), false)
+			items += 1
+		else:
+			pr.shotgun.PickupShotgun()
+	_log("mpplay: %d shots, %d items used, %d items taken" % [shots, items, grabs])

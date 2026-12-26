@@ -535,3 +535,10 @@ User decision: peer-to-peer online play by room code, local Wi-Fi play and an in
   candidates, addresses in repeated offers/answers, and the time limit counted from the host's answer (details:
   docs/MULTIPLAYER.md "Relay", CHANGELOG). Tested with two PC copies only. Not verified: on a phone, on the testers'
   networks, a whole match over the relay, 3-4 players with a mix of relayed and direct.
+- 2026-12-24: 1.0.7 is published on GitHub (v1.0.7, 2026-12-17; the APK's checksum matches the local build). No code
+  changes.
+- 2026-12-26 1.0.8 (versionCode 15): matches in which a player could no longer do anything (Kein's two 1.0.7 logs). A request
+  that reached the host too early was ignored and the player waited for good; `src/net/match_guard.gd` holds such requests and
+  gives control back after a lost one (details in CHANGELOG and MULTIPLAYER). PC-tested with two copies, direct and
+  relay; not phone-tested. Open: the item-picking stall with one particular other player (their log is needed). The "dripping
+  water" report is the game's own rare ice machine event. Pushed 2026-12-26.

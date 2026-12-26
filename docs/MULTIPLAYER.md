@@ -231,3 +231,18 @@ behind it). The game's scripts stay unchanged; the game "thinks" it is talking t
   cut and reconnect in 0.8 s, leaving. `--bd-net-lose-first` on both: connects through the repeated offer and answer.
   New with old (1.0.6) both ways: direct works; without a direct path the joiner gets the "update" message. Link test with
   30% loss, 20% repeats and reordering: all messages in order.
+
+## Requests that never got an answer (1.0.8, 2026-12-26)
+- The game's flow: action -> cursor off -> request to the host -> the host's `VerifyPacket` -> answer to everyone. A refused
+  request is only printed on the host ("verification: failed to verify client request packet"). The turn timers that would end the
+  wait are off (`GlobalVariables.timeouts_enabled`).
+- `match_guard.gd` (BuckdroidMatchGuard): `session.gd` asks `keep()` for each game packet of a member. Request IDs 10, 12, 17, 19,
+  22, 24 that `VerifyPacket` would refuse now are held up to 8 s (`HOLD_MAX`), then go through `deliver_game()`. Second
+  part: control given back after 11 s (`STUCK_AFTER`, longer than the hold, so a held request can't be doubled).
+- Works with older versions: the host's part helps older joiners; the player's part helps with an older host.
+- **Tests** (two PC copies; test driver `mpgrab`, `mpitemgun`, `mphitch`, `mpstall`, `mpplay`): host frozen 1 s while the other
+  drinks a beer and then takes the shotgun: 1.0.7 stuck, 1.0.8 held it 0.63 s and went on. A lost shotgun request and a lost item
+  grab: control back after 11 s. Two self-playing matches (4.5 min each, direct and relay, 25 shots): no false alarm, and one
+  request that came 0.03 s early by itself was saved.
+- **Still open:** two of Kein's matches stopped while items were taken, both with the same other player, who never sent a
+  request. Cause unknown; that player's log is needed.

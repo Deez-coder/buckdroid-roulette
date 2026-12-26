@@ -8,6 +8,16 @@ Format: each entry says **what**, **where** (our file or setting), and **why**.
 
 ## Unreleased
 
+Release 1.0.8 (versionCode 15) holds the section below.
+
+### Fixes (1.0.8): a player could no longer do anything in a match ("touch breaks")
+*Why:* testers' input "broke" in multiplayer matches. Kein's 1.0.7 logs show the taps were all recognised; the match itself was waiting. Every action is a request to the host, and the game hides the cursor until the answer comes. The host checks the request against its own copy of the match and ignores it without an answer if it does not fit. After an item, the player's own animation can end before the host's copy of it does (a short stutter on the host is enough), so a quick next tap came too early, was ignored, and the player waited for good. This is in the PC game too; phones stutter more. Reproduced on PC with a 1 s freeze of the host during a beer.
+- **Host: a request that comes too early is kept, not lost** (`src/net/match_guard.gd`, new; `src/net/session.gd`): it is handed to the game as soon as the game's own check accepts it, at the latest after 8 s (then the game refuses it as before). The check itself and the rules are unchanged. Only the host needs 1.0.8 for this.
+- **Every player: control comes back after a lost request**: if it is a player's move and the game has not let them act for 11 s, they get back the control the game gives at that point and can try again. Nothing is sent again automatically, so no action happens twice.
+- **The log names who a match is waiting for** when nothing has happened for 20 s.
+
+Not a bug: a loud dripping or running-water sound in a rare match is the game's own hidden "ice machine" (1 match in 2001, chosen by the host; the machine stands in a corner of the room). It is left as it is.
+
 Release 1.0.7 (versionCode 14) holds the section below.
 
 ### Fixes (1.0.7): "Uh... something unexpected happened!" when joining online
